@@ -226,14 +226,21 @@ const MUSCLE_KIND = { Cardio: 'cardio', Recovery: 'recovery', Abs: 'abs' };
 const PLAN = [
   { title: 'Legs + abs', lifts: ['legpress', 'extension', 'curl'], focus: 'Your biggest muscles and your biggest calorie burn: quads, hamstrings and glutes. Abs come straight after the warm-up.' },
   { title: 'Chest + shoulders', lifts: ['chest', 'fly', 'shoulder', 'lateral'], focus: 'Pressing day for chest, front and side shoulders.' },
-  { title: 'Back + abs', lifts: ['lat', 'row', 'reverse', 'shrug'], focus: 'Pulling day for a wider, stronger back, plus upper traps and abs.' },
-  { title: 'Legs', lifts: ['legpress', 'curl', 'calf'], focus: 'Second leg day of the week, with calves. Try to match or beat Monday’s weights.' },
-  { title: 'Back + biceps + abs', lifts: ['pullup', 'row', 'biceps', 'hammer', 'forearm'], focus: 'Assisted pull-ups and rows for the back, then biceps, forearms and abs.' },
+  { title: 'Back + shoulders + abs', lifts: ['lat', 'row', 'reverse', 'lateral'], focus: 'Pulling day for a wider, stronger back, then rear and side shoulders and abs.' },
+  { title: 'Legs', lifts: ['legpress', 'extension', 'curl', 'calf'], focus: 'Second leg day of the week, with calves. Try to match or beat Monday’s weights.' },
+  { title: 'Back + biceps + abs', lifts: ['pullup', 'row', 'biceps', 'hammer'], focus: 'Assisted pull-ups and rows for the back, then biceps and abs.' },
   { title: 'Chest + triceps', lifts: ['chest', 'incline', 'pushdown', 'triceps'], focus: 'Chest from two angles, then triceps to finish the week’s lifting.' },
   { title: 'Light training + recovery', lifts: [], focus: 'Easy movement only. Recover now so next week starts strong.' }
 ];
 const LIFT_DAYS_BEGINNER = [0, 4, 5];
 const ABS_DAYS = [0, 2, 4];
+/* V13 (from the week of 30 Nov 2026): lateral raise replaces the shrug, leg extension moves to Thursday instead of the wrist curl,
+   and abs rotate machine crunch + knee raise / cable crunch + Pallof press instead of crunch + rotary torso every time.
+   Earlier weeks keep the old exercises so their logged ticks and weights still line up. */
+const PLAN_V13_FROM = '2026-11-30';
+const PLAN_OLD_LIFTS = { 2: ['lat', 'row', 'reverse', 'shrug'], 3: ['legpress', 'curl', 'calf'], 4: ['pullup', 'row', 'biceps', 'hammer', 'forearm'] };
+const ABS_SETS = { 0: ['crunch', 'kneeraise'], 2: ['cablecrunch', 'pallof'], 4: ['crunch', 'kneeraise'] };
+const ABS_RX = { crunch: '12–15', torso: '12 per side', kneeraise: '10–15', cablecrunch: '12–15', pallof: '10 per side' };
 
 /* ---------- Helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -292,13 +299,15 @@ function rx(id, sets) {
   if (id === 'pullup') return sets + ' × 6–10 assisted';
   return sets === 3 ? '3 × 10–12' : '2 × 12';
 }
-function baseSession(day, m = mode) {
+function baseSession(day, m = mode, w = mondayOf()) {
   if (m === 'own' && validOwn(state.ownPlan)) return ownSession(day);
   if (m === 'custom' && validPlan(state.plan)) return customSession(day, state.plan);
   const isBeginner = m !== 'full';
   const light = isBeginner && !LIFT_DAYS_BEGINNER.includes(day);
   const sets = isBeginner ? 2 : 3;
-  const abs = ABS_DAYS.includes(day) ? [['crunch', sets + ' × 12–15', sets === 3 ? 7 : 5], ['torso', sets + ' × 12 per side', sets === 3 ? 7 : 5]] : [];
+  const v13 = w >= PLAN_V13_FROM;
+  const abs = (ABS_DAYS.includes(day) ? (v13 ? ABS_SETS[day] : ['crunch', 'torso']) : []).map(id => [id, sets + ' × ' + ABS_RX[id], sets === 3 ? 7 : 5]);
+  const lifts = (!v13 && PLAN_OLD_LIFTS[day]) || PLAN[day].lifts;
   const end = [['bike', '10 min · easy cool-down', 10], ['massage', '10 min', 10], ['shower', '10 min', 10]];
   if (light || day === 6) {
     return {
@@ -310,7 +319,7 @@ function baseSession(day, m = mode) {
   }
   return {
     light: false, title: PLAN[day].title, focus: PLAN[day].focus,
-    items: [['treadmill', '10 min · warm-up (or bike)', 10], ...PLAN[day].lifts.map(id => [id, rx(id, sets), sets === 3 ? 8 : 6]), ...abs, ...end]
+    items: [['treadmill', '10 min · warm-up (or bike)', 10], ...lifts.map(id => [id, rx(id, sets), sets === 3 ? 8 : 6]), ...abs, ...end]
   };
 }
 
@@ -464,14 +473,14 @@ const getRec = (k, w = week, d = selected) => state[logKey(w, d)]?.[k] || {};
 function setRec(k, patch, w = week, d = selected) { const lk = logKey(w, d); const log = state[lk] && typeof state[lk] === 'object' ? state[lk] : (state[lk] = {}); log[k] = { ...(log[k] || {}), ...patch }; save(); }
 
 function session(day = selected, w = week) {
-  const s = baseSession(day);
+  const s = baseSession(day, mode, w);
   const entries = s.items.map(([id, detail, minutes, key], i) => ({ id, detail, minutes, k: key || id + '-' + i }));
   const extras = [...(s.own ? [] : state.weekdayExtras?.[day] || []), ...(state.dayExtras?.[w + '-' + day] || [])].filter(x => x && E[x.id] && typeof x.uid === 'string');
   const bikeAt = s.custom || s.own ? s.insertAt : entries.findIndex(e => e.id === 'bike');
   entries.splice(bikeAt < 0 ? entries.length : bikeAt, 0, ...extras.map(x => ({ id: x.id, detail: String(x.detail || ''), minutes: Number(x.minutes) || 0, k: x.id + '-' + x.uid, extra: x })));
   const orderKey = w + '-' + day + '-order-' + (mode === 'custom' ? 'custom-' + planKey(state.plan) : mode);
   const saved = state[orderKey];
-  const isAbs = e => e.id === 'crunch' || e.id === 'torso';
+  const isAbs = e => e.id === 'crunch' || e.id === 'torso' || (!e.extra && E[e.id]?.kind === 'abs');
   const def = s.custom || s.own ? entries : [...entries.slice(0, 1), ...entries.slice(1).filter(isAbs), ...entries.slice(1).filter(e => !isAbs(e))];
   let items = def;
   if (Array.isArray(saved) && new Set(saved).size === saved.length) {

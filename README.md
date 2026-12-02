@@ -39,3 +39,6 @@ Hosted on GitHub Pages instead of Netlify. Plan builder ("My plan"): choose goal
 
 ## V12
 "My own plan": one tap saves the week exactly as it is set up (the current plan plus every exercise added with "Repeat every week", in the current order) as `ownPlan` with `mode: 'own'`. Items keep their existing log keys, so checkmarks and weights carry over. While it is active, "Add to My own plan" adds an exercise to that weekday and Reorder → ✕ takes one out. One-off additions for a single date are not copied. The plan builder's result is now called "Built for me".
+
+## V13
+Full/Beginner plan tune-up, from the week of 30 Nov 2026: Wednesday swaps the cable shrug for a lateral raise (side shoulders now twice a week), Thursday's leg day gets a leg extension in place of Friday's wrist curl, and the ab blocks alternate machine crunch + captain's chair knee raise (Mon, Fri) with cable crunch + Pallof press (Wed) instead of crunch + rotary torso every time. Earlier weeks keep the old exercises (`PLAN_OLD_LIFTS`), so past logs still line up.
