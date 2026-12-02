@@ -1,0 +1,35 @@
+# Project Six-Pack
+Static HTML/CSS/JavaScript. No build, backend or account required. Live: https://alima3s.github.io/project-six-pack/
+
+## Run locally
+Open index.html, or run `python -m http.server 8000` in this directory and visit http://localhost:8000.
+
+## Deploy
+GitHub Pages: upload the contents of this folder to a repository root, then Settings > Pages > Deploy from a branch > main / (root). Netlify: drag this extracted folder onto Netlify Drop, or set publish directory to the repository root, with no build command.
+
+Beginner mode is on by default. Switch it off to see the full planned week. Checkmarks and entered weights are stored locally per week/day in your browser. They do not sync across devices. The app uses locally bundled schematic equipment images, and attempts to enhance them with remotely hosted exercise photographs from the public-domain Free Exercise DB (https://github.com/yuhonas/free-exercise-db). Remote image availability could not be verified in the creation environment; the local SVG fallback remains available. The illustrations are not specific Basic-Fit machine models. No personal data is sent by the app except ordinary image requests to GitHub when remote photos load.
+
+## v2
+Abs on Monday, Wednesday and Friday in both modes. No floor stretching or planks. Machine/cable alternatives for lateral raises and hammer curls. Local equipment illustrations plus photo reference links; remote exercise photos are optional and have not been verified. New daily log keys avoid mixing the updated workout with old exercise checkmarks.
+
+## V3 progress
+Navigate weeks with arrows. Each week has independent checkmarks. Reset day clears only checkmarks. Enter actual lifting weights; previous weights appear as hints. Track body weight by date, view exercise history and trend, export/import JSON backups. Same storage key as V2 preserves existing logs on the same origin. No cloud synchronization.
+
+## V4 appearance
+Lively violet, coral and teal light theme, responsive seven-day navigation, section shortcuts, animated workout cards, completion feedback and progress bar. Reduced-motion preferences are respected. Same localStorage key and data format as V3.
+
+## V5
+Abs default to immediately after warm-up. Up/down controls save custom order per week, day and training mode, without changing original exercise record IDs. Restore exercise order does not clear logs. Each activity has a local diagram, optional remote photo and separate photo/how-to search links opening in a new tab. Direct photos and search results depend on internet access.
+
+V6: icon-only reorder buttons, accessible checkbox, responsive control layout. Same storage format.
+
+## V7
+Use Add exercise on the selected day. Pick an existing exercise or create a custom library entry. Optional weekday recurrence applies to both modes and all viewed weeks until removed. Removing an addition preserves recorded weight history. Custom entries have a generic illustration and machine search links. Export backups as before.
+
+## V8
+Mobile-first redesign. Tabs for Today, Progress, Machines and Guide. Week strip with completion dots, session card with progress, Beginner/Full switch, compact exercise cards with a large tick button, weight field with last-time hint and "New best" badge. Tap any exercise for a detail sheet: start/finish photos when available, setup, steps, mistakes to avoid, links, and a saved "My machine settings" note. Full plan now uses 3 sets per exercise (Beginner stays at 2). New Guide covers effort, progression, cardio, fat loss and safety. Automatic dark mode. Same storage key and data format as V2–V7; machine notes are stored under `machineNotes`.
+
+## V9
+Phone-first Today screen. Compact session card with a progress ring; the training mode moved into a chip that opens a mode sheet. The next unfinished exercise is highlighted as "Up next". Strength exercises get numbered set circles (tap after each set) and a −/+ weight stepper in 2.5 kg steps; "Last time" fills in the previous weight. Finishing a set starts a rest timer (90 s big machines, 75 s smaller, 45 s abs) with +15, beep on/off and Skip; the screen stays awake while it runs. Reorder mode is compact; Add exercise sits at the end of the list. Progress shows this week as day dots. Guide adds "Using the app at the gym" and home-screen install tips. Set counts are stored as `sets` on each log record; older records without it still work.
+
+Hosting: GitHub Pages from the `main` branch root. Push to `main` and the site updates within a minute or two.

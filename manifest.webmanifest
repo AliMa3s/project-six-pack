@@ -1,0 +1,13 @@
+{
+  "name": "Project Six-Pack",
+  "short_name": "Six-Pack",
+  "description": "Personal machine-based gym plan and training log.",
+  "start_url": "./#today",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f3f9",
+  "theme_color": "#4a2fb5",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
