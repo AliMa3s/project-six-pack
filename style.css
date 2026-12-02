@@ -548,7 +548,8 @@ body.resting .footer { padding-bottom: calc(190px + env(safe-area-inset-bottom))
 .intro-card { display: grid; gap: 10px; margin-top: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--primary-soft); border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); }
 .intro-card strong { font-size: 16px; }
 .intro-card p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
-.intro-actions { display: flex; align-items: center; gap: 14px; }
+.intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.intro-actions .btn { flex: 1 1 auto; }
 .intro-actions .btn { min-height: 44px; }
 .rest-day { display: grid; gap: 4px; padding: 18px 16px; border-radius: var(--radius); border: 1.5px dashed var(--line-strong); text-align: center; color: var(--muted); font-size: 14px; }
 .rest-day strong { color: var(--text); font-size: 16px; }

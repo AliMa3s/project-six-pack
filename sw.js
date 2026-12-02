@@ -1,9 +1,9 @@
 /* Project Six-Pack offline cache.
    App files: network first (so updates arrive right away), cached copy when offline or the network is slow.
    Exercise photos: cached on first view, then served from the phone. */
-const VERSION = 'sixpack-v11';
+const VERSION = 'sixpack-v12';
 const PHOTOS = 'sixpack-photos-v1';
-const CORE = ['./', 'index.html', 'style.css?v=11', 'app.js?v=11', 'manifest.webmanifest', 'assets/icon.svg', 'assets/custom.svg'];
+const CORE = ['./', 'index.html', 'style.css?v=12', 'app.js?v=12', 'manifest.webmanifest', 'assets/icon.svg', 'assets/custom.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting()));

@@ -293,6 +293,7 @@ function rx(id, sets) {
   return sets === 3 ? '3 × 10–12' : '2 × 12';
 }
 function baseSession(day, m = mode) {
+  if (m === 'own' && validOwn(state.ownPlan)) return ownSession(day);
   if (m === 'custom' && validPlan(state.plan)) return customSession(day, state.plan);
   const isBeginner = m !== 'full';
   const light = isBeginner && !LIFT_DAYS_BEGINNER.includes(day);
@@ -421,12 +422,35 @@ function customSession(day, p) {
   const insertAt = items.length - 1;
   return { light: false, custom: true, insertAt, title: t.title + (abs.length ? ' + abs' : ''), focus: t.focus + (abs.length ? ' Abs come right after the warm-up.' : ''), items: [...items, ...recovery] };
 }
+/* "My own plan": a saved copy of the week exactly as the user had set it up */
+function validOwn(o) { return !!o && typeof o === 'object' && Array.isArray(o.days) && o.days.length === 7 && o.days.every(d => d && typeof d === 'object' && Array.isArray(d.items)); }
+function initialMode() {
+  if (state.mode === 'own' && validOwn(state.ownPlan)) return 'own';
+  if (state.mode === 'custom' && validPlan(state.plan)) return 'custom';
+  return state.beginner !== false ? 'beginner' : 'full';
+}
+function ownSession(day) {
+  const d = state.ownPlan.days[day];
+  const items = d.items.filter(x => x && E[x.id]).map(x => [x.id, String(x.detail || ''), Number(x.minutes) || 0, typeof x.key === 'string' && x.key ? x.key : null]);
+  const endAt = items.findIndex(x => x[0] === 'massage' || x[0] === 'shower');
+  return { light: !!d.light, own: true, insertAt: endAt < 0 ? items.length : endAt, title: String(d.title || (items.length ? 'Workout' : 'Rest day')), focus: String(d.focus || ''), items };
+}
+function snapshotOwnPlan() {
+  const cur = mondayOf();
+  const days = DAYS.map((_, d) => {
+    const s = session(d, cur), oneOff = new Set((state.dayExtras?.[cur + '-' + d] || []).map(x => x?.uid));
+    const items = s.items.filter(it => !(it.extra && oneOff.has(it.extra.uid))).map(it => ({ id: it.id, detail: it.detail, minutes: Number(it.minutes) || 0, key: it.k }));
+    return { title: s.title, focus: s.focus, light: !!s.light, items };
+  });
+  return { v: 1, saved: iso(new Date()), from: mode, days };
+}
+const ownTrainingDays = o => o.days.filter(d => d.items.some(x => E[x.id]?.kind === 'lift')).length;
 function planSummary(p) {
   return [p.days.length + ' days', p.minutes + ' min', SPLIT_NAME[p.days.length], ABS_LABEL[p.abs].toLowerCase()].join(' · ');
 }
 
 /* Plan mode: 'beginner' | 'full' (the built-in Six-Pack plan) or 'custom' (made with the plan builder) */
-let mode = state.mode === 'custom' && validPlan(state.plan) ? 'custom' : state.beginner !== false ? 'beginner' : 'full';
+let mode = initialMode();
 let beginner = mode === 'beginner';
 let week = mondayOf();
 let selected = todayIndex();
@@ -441,18 +465,18 @@ function setRec(k, patch, w = week, d = selected) { const lk = logKey(w, d); con
 
 function session(day = selected, w = week) {
   const s = baseSession(day);
-  const entries = s.items.map(([id, detail, minutes], i) => ({ id, detail, minutes, k: id + '-' + i }));
-  const extras = [...(state.weekdayExtras?.[day] || []), ...(state.dayExtras?.[w + '-' + day] || [])].filter(x => x && E[x.id] && typeof x.uid === 'string');
-  const bikeAt = s.custom ? s.insertAt : entries.findIndex(e => e.id === 'bike');
+  const entries = s.items.map(([id, detail, minutes, key], i) => ({ id, detail, minutes, k: key || id + '-' + i }));
+  const extras = [...(s.own ? [] : state.weekdayExtras?.[day] || []), ...(state.dayExtras?.[w + '-' + day] || [])].filter(x => x && E[x.id] && typeof x.uid === 'string');
+  const bikeAt = s.custom || s.own ? s.insertAt : entries.findIndex(e => e.id === 'bike');
   entries.splice(bikeAt < 0 ? entries.length : bikeAt, 0, ...extras.map(x => ({ id: x.id, detail: String(x.detail || ''), minutes: Number(x.minutes) || 0, k: x.id + '-' + x.uid, extra: x })));
   const orderKey = w + '-' + day + '-order-' + (mode === 'custom' ? 'custom-' + planKey(state.plan) : mode);
   const saved = state[orderKey];
   const isAbs = e => e.id === 'crunch' || e.id === 'torso';
-  const def = s.custom ? entries : [...entries.slice(0, 1), ...entries.slice(1).filter(isAbs), ...entries.slice(1).filter(e => !isAbs(e))];
+  const def = s.custom || s.own ? entries : [...entries.slice(0, 1), ...entries.slice(1).filter(isAbs), ...entries.slice(1).filter(e => !isAbs(e))];
   let items = def;
   if (Array.isArray(saved) && new Set(saved).size === saved.length) {
     items = saved.map(k => entries.find(e => e.k === k)).filter(Boolean);
-    for (const e of def.filter(e => !items.includes(e))) { const idx = items.findIndex(x => ['massage', 'shower'].includes(x.id) || (!s.custom && x.id === 'bike')); items.splice(idx < 0 ? items.length : idx, 0, e); }
+    for (const e of def.filter(e => !items.includes(e))) { const idx = items.findIndex(x => ['massage', 'shower'].includes(x.id) || (!s.custom && !s.own && x.id === 'bike')); items.splice(idx < 0 ? items.length : idx, 0, e); }
   }
   return { ...s, items, orderKey };
 }
@@ -519,7 +543,8 @@ function renderToday() {
   $('heroMeta').textContent = '~' + mins + ' min · ' + (lifts ? lifts + ' strength · ' : '') + s.items.length + ' total';
   $('hero').classList.toggle('is-light', s.light);
   paintMode();
-  $('planIntro').hidden = mode === 'custom' || !!state.planIntroSeen;
+  $('planIntro').hidden = mode === 'custom' || mode === 'own' || !!state.planIntroSeen;
+  $('orderHintText').textContent = mode === 'own' ? 'Move exercises up or down, or tap ✕ to take one out of My own plan. Sets, weights and checkmarks stay with each exercise.' : 'Machine taken? Move exercises up or down. Sets, weights and checkmarks stay with each exercise.';
   const ob = $('toggleOrder'); ob.setAttribute('aria-pressed', String(reorder)); ob.classList.toggle('on', reorder); ob.querySelector('span').textContent = reorder ? 'Done' : 'Reorder';
   $('orderHint').hidden = !reorder;
   $('openAdd').hidden = reorder;
@@ -529,15 +554,19 @@ function renderToday() {
   list.classList.toggle('reordering', reorder);
   updateProgress(false, s);
 }
-const MODE_NAME = { beginner: 'Beginner', full: 'Full plan', custom: 'My plan' };
+const MODE_NAME = { beginner: 'Beginner', full: 'Full plan', custom: 'Built plan', own: 'My own plan' };
 function paintMode() {
   const mb = $('modeBtn');
   mb.replaceChildren(MODE_NAME[mode], h('span', { html: ICON.swap }));
   mb.setAttribute('aria-label', 'Plan: ' + MODE_NAME[mode] + '. Change');
-  for (const [btn, m] of [[$('modeBeginner'), 'beginner'], [$('modeFull'), 'full'], [$('modeCustom'), 'custom']]) btn.setAttribute('aria-checked', String(mode === m));
+  for (const [btn, m] of [[$('modeBeginner'), 'beginner'], [$('modeFull'), 'full'], [$('modeCustom'), 'custom'], [$('modeOwn'), 'own']]) btn.setAttribute('aria-checked', String(mode === m));
+  const own = validOwn(state.ownPlan);
+  $('ownDesc').textContent = own ? 'Saved ' + fmtShort(new Date((state.ownPlan.saved || iso(new Date())) + 'T12:00:00')) + ' · ' + ownTrainingDays(state.ownPlan) + ' training days. Add or remove exercises any time on Today.' : 'Saves everything you have set up for each day right now, including the exercises you added, as your own fixed plan.';
+  $('saveOwn').hidden = mode === 'own';
+  $('saveOwn').querySelector('span').textContent = own ? 'Replace My own plan with this setup' : 'Save this setup as My own plan';
   const has = validPlan(state.plan);
   $('customDesc').textContent = has ? planSummary(state.plan) + '.' : 'Answer a few quick questions and get a plan that fits your goal, days and time.';
-  $('editPlan').querySelector('span').textContent = has ? 'Change my plan' : 'Build my plan';
+  $('editPlan').querySelector('span').textContent = has ? 'Change my built plan' : 'Build a plan for me';
 }
 function renderStrip() {
   const todayIso = iso(new Date());
@@ -580,7 +609,7 @@ function exerciseCard(it, i, s) {
     side = h('div', { class: 'ex-move' },
       h('button', { type: 'button', class: 'icon-btn', id: 'mv-' + it.k + '--1', 'aria-label': 'Move ' + e.name + ' up', disabled: i === 0, html: ICON.up, onclick: () => move(it.k, -1) }),
       h('button', { type: 'button', class: 'icon-btn', id: 'mv-' + it.k + '-1', 'aria-label': 'Move ' + e.name + ' down', disabled: i === s.items.length - 1, html: ICON.down, onclick: () => move(it.k, 1) }),
-      it.extra ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Remove ' + e.name, html: ICON.x, onclick: () => removeExtra(it.extra) }) : null);
+      it.extra || mode === 'own' ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Remove ' + e.name, html: ICON.x, onclick: () => it.extra ? removeExtra(it.extra) : removeOwn(it) }) : null);
   } else {
     side = h('button', {
       type: 'button', class: 'ex-check', role: 'checkbox', 'aria-checked': String(!!rec.done), 'aria-label': e.name + ' done', html: ICON.check,
@@ -656,6 +685,11 @@ function move(k, delta) {
   const btn = $('mv-' + k + '-' + delta);
   (btn && !btn.disabled ? btn : $('mv-' + k + '-' + (-delta)))?.focus({ preventScroll: true });
   $('ex-' + k)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function removeOwn(it) {
+  if (!confirm('Take ' + E[it.id].name + ' out of My own plan on ' + DAYS[selected] + 's? Logged weights stay in your history.')) return;
+  const items = state.ownPlan.days[selected].items, i = items.findIndex((x, j) => (x.key || x.id + '-' + j) === it.k);
+  if (i >= 0) { items.splice(i, 1); save(); renderToday(); toast(E[it.id].name + ' removed from My own plan'); }
 }
 function removeExtra(x) {
   if (!confirm('Remove this added exercise? Logged weights stay in your history.')) return;
@@ -789,6 +823,7 @@ $('addType').addEventListener('change', () => { $('repFields').hidden = $('addTy
 $('openAdd').addEventListener('click', () => {
   $('addDay').textContent = DAYS[selected] + ' · ' + fmtShort(addDays(week, selected));
   $('addSets').value = mode === 'custom' ? (state.plan.level === 'new' ? 2 : 3) : beginner ? 2 : 3;
+  $('addRepeatText').textContent = mode === 'own' ? ' Add to My own plan (every ' + DAYS[selected] + ')' : ' Repeat every week on this weekday';
   refreshAddPicker();
   openSheet($('addSheet'));
 });
@@ -808,13 +843,15 @@ $('addForm').addEventListener('submit', ev => {
   const detail = timed ? $('addMinutes').value + ' min' : $('addSets').value + ' × ' + $('addReps').value;
   const extra = { id, uid, detail, minutes: Number($('addMinutes').value) || 0 };
   const recurring = $('addRepeat').checked, group = recurring ? 'weekdayExtras' : 'dayExtras', k = recurring ? selected : week + '-' + selected;
-  state[group] ||= {};
-  (state[group][k] ||= []).push(extra);
+  if (recurring && mode === 'own') {
+    const items = state.ownPlan.days[selected].items, end = items.findIndex(x => x.id === 'massage' || x.id === 'shower');
+    items.splice(end < 0 ? items.length : end, 0, { id, detail, minutes: extra.minutes, key: id + '-' + uid });
+  } else { state[group] ||= {}; (state[group][k] ||= []).push(extra); }
   save();
   $('customName').value = ''; $('customNote').value = ''; $('addRepeat').checked = false;
   closeSheet($('addSheet'));
   renderToday();
-  toast(E[id].name + ' added to ' + DAYS[selected] + (recurring ? ' every week' : ''));
+  toast(E[id].name + ' added to ' + (recurring && mode === 'own' ? 'My own plan on ' + DAYS[selected] + 's' : DAYS[selected] + (recurring ? ' every week' : '')));
   $('ex-' + id + '-' + uid)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 });
 
@@ -923,7 +960,7 @@ $('importLog').addEventListener('change', async ev => {
     const data = JSON.parse(await file.text());
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('bad');
     if (!confirm('Replace everything logged in this browser with this backup?')) return;
-    state = data; loadExercises(); mode = state.mode === 'custom' && validPlan(state.plan) ? 'custom' : state.beginner !== false ? 'beginner' : 'full'; beginner = mode === 'beginner'; save();
+    state = data; loadExercises(); mode = initialMode(); beginner = mode === 'beginner'; save();
     toast('Backup imported'); route(true);
   } catch { alert('Could not read that backup file.'); }
   finally { ev.target.value = ''; }
@@ -945,7 +982,7 @@ $('search').addEventListener('input', renderLibrary);
 /* ---------- Guide view ---------- */
 function renderGuide() {
   const t = todayIndex(), custom = mode === 'custom';
-  const cols = custom ? [['My plan', 'custom']] : [['Beginner', 'beginner'], ['Full plan', 'full']];
+  const cols = mode === 'own' ? [['My own plan', 'own']] : custom ? [['Built plan', 'custom']] : [['Beginner', 'beginner'], ['Full plan', 'full']];
   $('schedule').replaceChildren(
     h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Day'), cols.map(([l]) => h('th', { scope: 'col' }, l)))),
     h('tbody', null, DAYS.map((d, i) => h('tr', { class: i === t ? 'is-today' : '' }, h('th', { scope: 'row' }, SHORT[i]),
@@ -956,7 +993,13 @@ function renderGuide() {
     $('profileTags').replaceChildren(...[GOAL_LABEL[p.goal], p.days.map(d => SHORT[d]).join(', '), p.minutes + ' min', LEVEL_LABEL[p.level], ABS_LABEL[p.abs], 'Machines only', ...(p.focus || []).map(f => 'Extra ' + f)].map(x => h('li', null, x)));
     $('profileGoal').replaceChildren(h('strong', null, 'Split: '), SPLIT_NAME[p.days.length] + '. Change anything with the button below, or from the plan chip on Today.');
     $('guideBuild').textContent = 'Change my plan';
-  } else $('guideBuild').textContent = 'Build my own plan';
+  } else if (mode === 'own') {
+    const o = state.ownPlan;
+    $('profileTitle').textContent = 'My own plan';
+    $('profileTags').replaceChildren(...['Saved ' + fmtShort(new Date((o.saved || iso(new Date())) + 'T12:00:00')), ownTrainingDays(o) + ' training days', o.days.filter(d => d.items.some(x => E[x.id]?.kind === 'abs')).length + ' days with abs', 'Machines only'].map(x => h('li', null, x)));
+    $('profileGoal').replaceChildren(h('strong', null, 'Your week, your way. '), 'Add exercises on Today with “Add to My own plan”, or use Reorder and ✕ to take one out.');
+    $('guideBuild').textContent = 'Build a plan for me instead';
+  } else $('guideBuild').textContent = 'Build a plan for me';
   const bw = bodyRows().at(-1)?.value;
   if (bw) $('proteinTarget').textContent = 'roughly ' + Math.round(bw * 1.6 / 5) * 5 + ' g at your ' + fmtKg(bw) + ' kg';
 }
@@ -991,13 +1034,24 @@ const setMode = m => {
   mode = m; beginner = m === 'beginner'; state.mode = m;
   if (m !== 'custom') state.beginner = beginner;
   save(); reorder = false; route(true);
-  toast(m === 'custom' ? 'Using my plan: ' + state.plan.days.length + ' training days' : m === 'beginner' ? 'Beginner: 2 sets, 3 lifting days' : 'Full plan: 3 sets, 6 training days');
+  toast(m === 'own' ? 'Using My own plan' : m === 'custom' ? 'Using your built plan: ' + state.plan.days.length + ' training days' : m === 'beginner' ? 'Beginner: 2 sets, 3 lifting days' : 'Full plan: 3 sets, 6 training days');
 };
 $('modeBtn').addEventListener('click', () => { paintMode(); openSheet($('modeSheet')); });
 $('modeBeginner').addEventListener('click', () => setMode('beginner'));
 $('modeFull').addEventListener('click', () => setMode('full'));
 $('modeCustom').addEventListener('click', () => { if (validPlan(state.plan)) setMode('custom'); else { closeSheet($('modeSheet')); openBuilder(); } });
 $('editPlan').addEventListener('click', () => { closeSheet($('modeSheet')); openBuilder(); });
+function saveOwnPlan() {
+  if (validOwn(state.ownPlan) && mode !== 'own' && !confirm('Replace your saved My own plan with the week as it is set up now?')) return;
+  state.ownPlan = snapshotOwnPlan(); state.planIntroSeen = true;
+  if (mode === 'own') { save(); route(true); } else setMode('own');
+  closeSheet($('modeSheet'));
+  toast('Saved as My own plan: ' + ownTrainingDays(state.ownPlan) + ' training days');
+  try { navigator.storage?.persist?.(); } catch { /* optional */ }
+}
+$('modeOwn').addEventListener('click', () => { if (validOwn(state.ownPlan)) setMode('own'); else saveOwnPlan(); });
+$('saveOwn').addEventListener('click', saveOwnPlan);
+$('introOwn').addEventListener('click', saveOwnPlan);
 $('introBuild').addEventListener('click', () => openBuilder());
 $('introSkip').addEventListener('click', () => { state.planIntroSeen = true; save(); $('planIntro').hidden = true; });
 $('guideBuild').addEventListener('click', () => openBuilder());
