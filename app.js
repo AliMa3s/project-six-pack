@@ -286,25 +286,15 @@ function loadExercises() {
 }
 loadExercises();
 
-let beginner = state.beginner !== false;
-let week = mondayOf();
-let selected = todayIndex();
-let reorder = false;
-let view = '';
-let libFilter = 'All';
-let lastMonday = mondayOf(), lastToday = todayIndex();
-
-const logKey = (w, d) => w + '-' + d + '-v2';
-const getRec = (k, w = week, d = selected) => state[logKey(w, d)]?.[k] || {};
-function setRec(k, patch, w = week, d = selected) { const lk = logKey(w, d); const log = state[lk] && typeof state[lk] === 'object' ? state[lk] : (state[lk] = {}); log[k] = { ...(log[k] || {}), ...patch }; save(); }
-
-/* ---------- Sessions ---------- */
+/* ---------- Built-in Six-Pack plan ---------- */
 function rx(id, sets) {
   if (id === 'calf') return sets + ' × 15';
   if (id === 'pullup') return sets + ' × 6–10 assisted';
   return sets === 3 ? '3 × 10–12' : '2 × 12';
 }
-function baseSession(day, isBeginner = beginner) {
+function baseSession(day, m = mode) {
+  if (m === 'custom' && validPlan(state.plan)) return customSession(day, state.plan);
+  const isBeginner = m !== 'full';
   const light = isBeginner && !LIFT_DAYS_BEGINNER.includes(day);
   const sets = isBeginner ? 2 : 3;
   const abs = ABS_DAYS.includes(day) ? [['crunch', sets + ' × 12–15', sets === 3 ? 7 : 5], ['torso', sets + ' × 12 per side', sets === 3 ? 7 : 5]] : [];
@@ -322,20 +312,147 @@ function baseSession(day, isBeginner = beginner) {
     items: [['treadmill', '10 min · warm-up (or bike)', 10], ...PLAN[day].lifts.map(id => [id, rx(id, sets), sets === 3 ? 8 : 6]), ...abs, ...end]
   };
 }
+
+/* ---------- Plan builder: turns the user's choices into a week ---------- */
+const PLAN_DEFAULT = { goal: 'both', days: [0, 1, 3, 4], minutes: 60, level: 'new', abs: '3', focus: [], cardio: 'some', restWalk: true, recovery: true };
+const TPL = {
+  full_a: { title: 'Full body A', areas: 'legs glutes chest back shoulders arms', lifts: ['legpress', 'chest', 'lat', 'shoulder', 'curl', 'pushdown', 'biceps'], focus: 'One main exercise for every big muscle group. Start with the heaviest machines while you’re fresh.' },
+  full_b: { title: 'Full body B', areas: 'legs glutes chest back shoulders arms', lifts: ['legpress', 'row', 'incline', 'lateral', 'extension', 'biceps', 'triceps'], focus: 'Same muscles as day A from different angles, so everything gets trained twice a week.' },
+  full_c: { title: 'Full body C', areas: 'legs glutes chest back shoulders arms', lifts: ['legpress', 'pullup', 'fly', 'shoulder', 'curl', 'hammer', 'pushdown'], focus: 'Third full-body day. Try to match or beat the weights from earlier in the week.' },
+  upper_a: { title: 'Upper body A', areas: 'chest back shoulders arms', lifts: ['chest', 'row', 'shoulder', 'lat', 'lateral', 'biceps', 'pushdown'], focus: 'Chest, back, shoulders and arms. Alternate pushing and pulling to stay fresh.' },
+  upper_b: { title: 'Upper body B', areas: 'chest back shoulders arms', lifts: ['incline', 'lat', 'fly', 'row', 'reverse', 'hammer', 'triceps'], focus: 'Upper body again with different machines: upper chest, back width and rear shoulders.' },
+  lower_a: { title: 'Lower body A', areas: 'legs glutes', lifts: ['legpress', 'curl', 'extension', 'calf', 'abductor', 'kickback'], focus: 'Legs and glutes: your biggest muscles and your biggest calorie burn.' },
+  lower_b: { title: 'Lower body B', areas: 'legs glutes', lifts: ['legpress', 'extension', 'curl', 'abductor', 'calf', 'adductor'], focus: 'Second leg day. Push the leg press a little harder than last time.' },
+  push: { title: 'Push: chest, shoulders, triceps', areas: 'chest shoulders arms', lifts: ['chest', 'shoulder', 'incline', 'lateral', 'pushdown', 'triceps', 'fly'], focus: 'Everything that pushes: chest presses first, then shoulders and triceps.' },
+  pull: { title: 'Pull: back and biceps', areas: 'back shoulders arms', lifts: ['lat', 'row', 'reverse', 'biceps', 'pullup', 'hammer', 'shrug'], focus: 'Everything that pulls: a wider, stronger back and better posture.' },
+  legs: { title: 'Legs and glutes', areas: 'legs glutes', lifts: ['legpress', 'curl', 'extension', 'calf', 'abductor', 'kickback'], focus: 'Legs and glutes: big muscles, big calorie burn.' },
+  push_b: { title: 'Push B', areas: 'chest shoulders arms', lifts: ['incline', 'shoulder', 'fly', 'lateral', 'triceps', 'pushdown', 'chest'], focus: 'Second push day from different angles.' },
+  pull_b: { title: 'Pull B', areas: 'back shoulders arms', lifts: ['pullup', 'row', 'lat', 'reverse', 'hammer', 'biceps', 'forearm'], focus: 'Second pull day. Aim for a little less help on the assisted pull-up.' },
+  legs_b: { title: 'Legs B', areas: 'legs glutes', lifts: ['legpress', 'extension', 'curl', 'kickback', 'calf', 'adductor'], focus: 'Second leg day of the week.' }
+};
+const SPLITS = { 1: ['full_a'], 2: ['full_a', 'full_b'], 3: ['full_a', 'full_b', 'full_c'], 4: ['upper_a', 'lower_a', 'upper_b', 'lower_b'], 5: ['upper_a', 'lower_a', 'push', 'pull', 'legs'], 6: ['push', 'pull', 'legs', 'push_b', 'pull_b', 'legs_b'] };
+const SPLIT_NAME = { 1: 'Full body', 2: 'Full body ×2', 3: 'Full body ×3', 4: 'Upper / lower ×2', 5: 'Upper / lower + push / pull / legs', 6: 'Push / pull / legs ×2' };
+const FOCUS_EX = { chest: ['fly', 'incline'], back: ['row', 'reverse'], shoulders: ['lateral', 'reverse'], arms: ['biceps', 'pushdown', 'hammer'], legs: ['extension', 'curl'], glutes: ['kickback', 'abductor'] };
+const ABS_POOL = ['crunch', 'kneeraise', 'torso', 'cablecrunch', 'pallof', 'woodchop'];
+const GOAL_REPS = { muscle: '8–12', both: '10–12', fat: '12–15', fit: '12–15' };
+const GOAL_LABEL = { both: 'Lose fat + build muscle', fat: 'Lose belly fat', muscle: 'Build muscle', fit: 'Fitter and healthier' };
+const LEVEL_LABEL = { new: 'New to the gym', some: 'Some experience', exp: 'Experienced' };
+const ABS_LABEL = { 2: 'Abs 2× a week', 3: 'Abs 3× a week', 4: 'Abs 4× a week', train: 'Abs every training day', daily: 'Abs every day' };
+
+function validPlan(p) {
+  return !!p && typeof p === 'object' && Array.isArray(p.days) && p.days.length >= 1 && p.days.length <= 6
+    && p.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && new Set(p.days).size === p.days.length
+    && GOAL_REPS[p.goal] && [45, 60, 75, 90].includes(Number(p.minutes)) && LEVEL_LABEL[p.level] && ABS_LABEL[p.abs] && ['little', 'some', 'lots'].includes(p.cardio);
+}
+const planKey = p => { let x = 0; for (const c of JSON.stringify([p.goal, [...p.days].sort(), p.minutes, p.level, p.abs, [...(p.focus || [])].sort(), p.cardio, !!p.restWalk, !!p.recovery])) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x.toString(36); };
+function combos(arr, k, start = 0, cur = [], out = []) {
+  if (cur.length === k) { out.push([...cur]); return out; }
+  for (let i = start; i < arr.length; i++) { cur.push(arr[i]); combos(arr, k, i + 1, cur, out); cur.pop(); }
+  return out;
+}
+/* Spread ab days as evenly as possible over the week (largest smallest gap, then most even) */
+function spreadScore(days) {
+  const d = [...days].sort((a, b) => a - b);
+  const gaps = d.map((x, i) => (i + 1 < d.length ? d[i + 1] : d[0] + 7) - x);
+  return [Math.min(...gaps), -gaps.reduce((a, g) => a + g * g, 0)];
+}
+function bestSpread(options) {
+  let best = options[0], bs = spreadScore(best);
+  for (const o of options.slice(1)) { const sc = spreadScore(o); if (sc[0] > bs[0] || (sc[0] === bs[0] && sc[1] > bs[1])) { best = o; bs = sc; } }
+  return best;
+}
+function absDays(p) {
+  const train = [...p.days].sort((a, b) => a - b), rest = [0, 1, 2, 3, 4, 5, 6].filter(d => !train.includes(d));
+  if (p.abs === 'daily') return [0, 1, 2, 3, 4, 5, 6];
+  if (p.abs === 'train') return train;
+  const k = Number(p.abs);
+  if (k <= train.length) return bestSpread(combos(train, k));
+  const m = Math.min(k - train.length, rest.length);
+  return bestSpread(combos(rest, m).map(r => [...train, ...r]));
+}
+function absBlock(p, dayIdx) {
+  const sets = p.level === 'new' ? 2 : 3, n = (p.focus || []).includes('abs') ? 3 : 2;
+  const pick = Array.from({ length: n }, (_, j) => ABS_POOL[(dayIdx * 2 + j) % ABS_POOL.length]);
+  const reps = { torso: '10–12 per side', woodchop: '10–12 per side', pallof: '10 per side', kneeraise: '10–15' };
+  return pick.map(id => [id, sets + ' × ' + (reps[id] || '12–15'), Math.round(sets * 1.6 + 0.5)]);
+}
+function liftRx(id, sets, p) {
+  if (id === 'pullup') return sets + ' × 6–10 assisted';
+  if (id === 'calf') return sets + ' × 15–20';
+  if (id === 'kickback') return sets + ' × 12–15 per leg';
+  if (id === 'abductor' || id === 'adductor') return sets + ' × 15';
+  return sets + ' × ' + GOAL_REPS[p.goal];
+}
+function customSession(day, p) {
+  const train = [...p.days].sort((a, b) => a - b), ti = train.indexOf(day), withAbs = absDays(p).includes(day);
+  const abs = withAbs ? absBlock(p, day) : [];
+  const recovery = p.recovery ? [['massage', '10 min', 10], ['shower', '10 min', 10]] : [];
+  const fatty = p.goal !== 'muscle';
+  if (ti < 0) {
+    const walk = p.restWalk ? [['treadmill', fatty ? '25–30 min · easy incline walk' : '20 min · easy walk', 25]] : [];
+    const items = [...walk, ...abs];
+    return {
+      light: true, custom: true, insertAt: items.length,
+      title: walk.length && abs.length ? 'Easy walk + abs' : walk.length ? 'Easy walk' : abs.length ? 'Abs + rest' : 'Rest day',
+      focus: items.length ? 'Recovery day. Your muscles grow while you rest. ' + (walk.length ? 'An easy walk burns fat without tiring your legs.' : 'Keep the ab work short and controlled.') : 'Full rest. Sleep well, eat enough protein and get your steps in.',
+      items
+    };
+  }
+  const t = TPL[SPLITS[train.length][ti]];
+  const sets = p.level === 'new' ? 2 : 3, mins = Number(p.minutes);
+  const warm = mins <= 45 ? 5 : 8;
+  const cardioMin = { little: 5, some: mins >= 75 ? 15 : 10, lots: mins >= 75 ? 20 : 15 }[p.cardio];
+  /* Focus areas this day trains move up the list, and get an extra exercise if missing */
+  let lifts = [...t.lifts];
+  const areas = t.areas.split(' ');
+  for (const f of (p.focus || []).filter(f => FOCUS_EX[f] && areas.includes(f))) {
+    for (const id of FOCUS_EX[f].slice(0, 2)) { lifts = lifts.filter(x => x !== id); lifts.splice(Math.min(2, lifts.length), 0, id); }
+  }
+  lifts = [...new Set(lifts)];
+  const setsFor = id => p.level === 'exp' && BIG_LIFTS.has(id) ? 4 : sets;
+  const cost = id => Math.round(setsFor(id) * 2.2 + 1);
+  let budget = mins - warm - cardioMin - abs.reduce((a, x) => a + x[2], 0);
+  const chosen = [];
+  for (const id of lifts) { if (chosen.length >= 3 && budget < cost(id)) break; chosen.push(id); budget -= cost(id); }
+  const finisher = p.cardio === 'little' ? 'bike' : ['treadmill', 'bike', 'cross', 'stair'][ti % 4];
+  const finDetail = p.cardio === 'little' ? cardioMin + ' min · easy cool-down'
+    : cardioMin + ' min · ' + ({ treadmill: 'incline walk 6–10%', bike: 'steady spin', cross: 'steady pace', stair: 'slow and steady' }[finisher]) + (p.cardio === 'lots' ? ', breathing hard but able to talk' : ', able to talk');
+  const items = [['treadmill', warm + ' min · warm-up (or bike)', warm], ...abs, ...chosen.map(id => [id, liftRx(id, setsFor(id), p), cost(id)]), [finisher, finDetail, cardioMin]];
+  const insertAt = items.length - 1;
+  return { light: false, custom: true, insertAt, title: t.title + (abs.length ? ' + abs' : ''), focus: t.focus + (abs.length ? ' Abs come right after the warm-up.' : ''), items: [...items, ...recovery] };
+}
+function planSummary(p) {
+  return [p.days.length + ' days', p.minutes + ' min', SPLIT_NAME[p.days.length], ABS_LABEL[p.abs].toLowerCase()].join(' · ');
+}
+
+/* Plan mode: 'beginner' | 'full' (the built-in Six-Pack plan) or 'custom' (made with the plan builder) */
+let mode = state.mode === 'custom' && validPlan(state.plan) ? 'custom' : state.beginner !== false ? 'beginner' : 'full';
+let beginner = mode === 'beginner';
+let week = mondayOf();
+let selected = todayIndex();
+let reorder = false;
+let view = '';
+let libFilter = 'All';
+let lastMonday = mondayOf(), lastToday = todayIndex();
+
+const logKey = (w, d) => w + '-' + d + '-v2';
+const getRec = (k, w = week, d = selected) => state[logKey(w, d)]?.[k] || {};
+function setRec(k, patch, w = week, d = selected) { const lk = logKey(w, d); const log = state[lk] && typeof state[lk] === 'object' ? state[lk] : (state[lk] = {}); log[k] = { ...(log[k] || {}), ...patch }; save(); }
+
 function session(day = selected, w = week) {
   const s = baseSession(day);
   const entries = s.items.map(([id, detail, minutes], i) => ({ id, detail, minutes, k: id + '-' + i }));
   const extras = [...(state.weekdayExtras?.[day] || []), ...(state.dayExtras?.[w + '-' + day] || [])].filter(x => x && E[x.id] && typeof x.uid === 'string');
-  const bikeAt = entries.findIndex(e => e.id === 'bike');
+  const bikeAt = s.custom ? s.insertAt : entries.findIndex(e => e.id === 'bike');
   entries.splice(bikeAt < 0 ? entries.length : bikeAt, 0, ...extras.map(x => ({ id: x.id, detail: String(x.detail || ''), minutes: Number(x.minutes) || 0, k: x.id + '-' + x.uid, extra: x })));
-  const orderKey = w + '-' + day + '-order-' + (beginner ? 'beginner' : 'full');
+  const orderKey = w + '-' + day + '-order-' + (mode === 'custom' ? 'custom-' + planKey(state.plan) : mode);
   const saved = state[orderKey];
   const isAbs = e => e.id === 'crunch' || e.id === 'torso';
-  const def = [...entries.slice(0, 1), ...entries.slice(1).filter(isAbs), ...entries.slice(1).filter(e => !isAbs(e))];
+  const def = s.custom ? entries : [...entries.slice(0, 1), ...entries.slice(1).filter(isAbs), ...entries.slice(1).filter(e => !isAbs(e))];
   let items = def;
   if (Array.isArray(saved) && new Set(saved).size === saved.length) {
     items = saved.map(k => entries.find(e => e.k === k)).filter(Boolean);
-    for (const e of def.filter(e => !items.includes(e))) { const idx = items.findIndex(x => ['bike', 'massage', 'shower'].includes(x.id)); items.splice(idx < 0 ? items.length : idx, 0, e); }
+    for (const e of def.filter(e => !items.includes(e))) { const idx = items.findIndex(x => ['massage', 'shower'].includes(x.id) || (!s.custom && x.id === 'bike')); items.splice(idx < 0 ? items.length : idx, 0, e); }
   }
   return { ...s, items, orderKey };
 }
@@ -369,9 +486,10 @@ function photoUrl(photo, n) { return PHOTO_BASE + encodeURIComponent(photo) + '/
 function upgradePhoto(img, photo, n, onLoad) {
   const url = photoUrl(photo, n);
   if (photoOk[url] === false) return;
-  const apply = () => { img.src = url; img.classList.add('is-photo'); onLoad?.(); };
+  const apply = () => { img.crossOrigin = 'anonymous'; img.src = url; img.classList.add('is-photo'); onLoad?.(); };
   if (photoOk[url]) return apply();
   const pre = new Image();
+  pre.crossOrigin = 'anonymous';
   pre.onload = () => { photoOk[url] = true; apply(); };
   pre.onerror = () => { photoOk[url] = false; };
   pre.src = url;
@@ -401,19 +519,25 @@ function renderToday() {
   $('heroMeta').textContent = '~' + mins + ' min · ' + (lifts ? lifts + ' strength · ' : '') + s.items.length + ' total';
   $('hero').classList.toggle('is-light', s.light);
   paintMode();
+  $('planIntro').hidden = mode === 'custom' || !!state.planIntroSeen;
   const ob = $('toggleOrder'); ob.setAttribute('aria-pressed', String(reorder)); ob.classList.toggle('on', reorder); ob.querySelector('span').textContent = reorder ? 'Done' : 'Reorder';
   $('orderHint').hidden = !reorder;
   $('openAdd').hidden = reorder;
   $('listTitle').textContent = reorder ? 'Change the order' : 'Workout';
-  const list = $('workout'); list.replaceChildren(...s.items.map((it, i) => exerciseCard(it, i, s)));
+  const list = $('workout');
+  list.replaceChildren(...(s.items.length ? s.items.map((it, i) => exerciseCard(it, i, s)) : [h('li', { class: 'rest-day' }, h('strong', null, 'Nothing planned today'), h('span', null, 'Rest, sleep well and get your steps in. You can still add an exercise below.'))]));
   list.classList.toggle('reordering', reorder);
   updateProgress(false, s);
 }
+const MODE_NAME = { beginner: 'Beginner', full: 'Full plan', custom: 'My plan' };
 function paintMode() {
   const mb = $('modeBtn');
-  mb.replaceChildren(beginner ? 'Beginner' : 'Full plan', h('span', { html: ICON.swap }));
-  mb.setAttribute('aria-label', 'Training mode: ' + (beginner ? 'Beginner' : 'Full plan') + '. Change');
-  for (const [btn, on] of [[$('modeBeginner'), beginner], [$('modeFull'), !beginner]]) btn.setAttribute('aria-checked', String(on));
+  mb.replaceChildren(MODE_NAME[mode], h('span', { html: ICON.swap }));
+  mb.setAttribute('aria-label', 'Plan: ' + MODE_NAME[mode] + '. Change');
+  for (const [btn, m] of [[$('modeBeginner'), 'beginner'], [$('modeFull'), 'full'], [$('modeCustom'), 'custom']]) btn.setAttribute('aria-checked', String(mode === m));
+  const has = validPlan(state.plan);
+  $('customDesc').textContent = has ? planSummary(state.plan) + '.' : 'Answer a few quick questions and get a plan that fits your goal, days and time.';
+  $('editPlan').querySelector('span').textContent = has ? 'Change my plan' : 'Build my plan';
 }
 function renderStrip() {
   const todayIso = iso(new Date());
@@ -434,7 +558,7 @@ function updateProgress(celebrate, s = session()) {
   $('ring').setAttribute('aria-valuenow', String(pct));
   $('ringNum').textContent = n + '/' + t;
   const next = s.items.find(it => !getRec(it.k).done);
-  $('progressText').textContent = !t ? '' : !next ? 'All ' + t + ' done. Great session!' : (n ? n + ' of ' + t + ' done · next: ' : 'Start with: ') + E[next.id].name;
+  $('progressText').textContent = !t ? 'Rest day. Enjoy it.' : !next ? 'All ' + t + ' done. Great session!' : (n ? n + ' of ' + t + ' done · next: ' : 'Start with: ') + E[next.id].name;
   $('hero').classList.toggle('complete', t > 0 && n === t);
   for (const it of s.items) $('ex-' + it.k)?.classList.toggle('next', !reorder && it === next);
   renderStrip();
@@ -664,7 +788,7 @@ $('addExercise').addEventListener('change', toggleCustom);
 $('addType').addEventListener('change', () => { $('repFields').hidden = $('addType').value === 'timed'; });
 $('openAdd').addEventListener('click', () => {
   $('addDay').textContent = DAYS[selected] + ' · ' + fmtShort(addDays(week, selected));
-  $('addSets').value = beginner ? 2 : 3;
+  $('addSets').value = mode === 'custom' ? (state.plan.level === 'new' ? 2 : 3) : beginner ? 2 : 3;
   refreshAddPicker();
   openSheet($('addSheet'));
 });
@@ -799,7 +923,7 @@ $('importLog').addEventListener('change', async ev => {
     const data = JSON.parse(await file.text());
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('bad');
     if (!confirm('Replace everything logged in this browser with this backup?')) return;
-    state = data; loadExercises(); beginner = state.beginner !== false; save();
+    state = data; loadExercises(); mode = state.mode === 'custom' && validPlan(state.plan) ? 'custom' : state.beginner !== false ? 'beginner' : 'full'; beginner = mode === 'beginner'; save();
     toast('Backup imported'); route(true);
   } catch { alert('Could not read that backup file.'); }
   finally { ev.target.value = ''; }
@@ -820,13 +944,21 @@ $('search').addEventListener('input', renderLibrary);
 
 /* ---------- Guide view ---------- */
 function renderGuide() {
-  const t = todayIndex();
+  const t = todayIndex(), custom = mode === 'custom';
+  const cols = custom ? [['My plan', 'custom']] : [['Beginner', 'beginner'], ['Full plan', 'full']];
   $('schedule').replaceChildren(
-    h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col' }, 'Beginner'), h('th', { scope: 'col' }, 'Full plan'))),
-    h('tbody', null, DAYS.map((d, i) => {
-      const b = baseSession(i, true), f = baseSession(i, false);
-      return h('tr', { class: i === t ? 'is-today' : '' }, h('th', { scope: 'row' }, SHORT[i]), h('td', { class: b.light ? 'light' : '' }, b.title), h('td', { class: f.light ? 'light' : '' }, f.title));
-    })));
+    h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Day'), cols.map(([l]) => h('th', { scope: 'col' }, l)))),
+    h('tbody', null, DAYS.map((d, i) => h('tr', { class: i === t ? 'is-today' : '' }, h('th', { scope: 'row' }, SHORT[i]),
+      cols.map(([, m]) => { const s = baseSession(i, m); return h('td', { class: s.light ? 'light' : '' }, s.title); })))));
+  if (custom) {
+    const p = state.plan;
+    $('profileTitle').textContent = 'Your plan';
+    $('profileTags').replaceChildren(...[GOAL_LABEL[p.goal], p.days.map(d => SHORT[d]).join(', '), p.minutes + ' min', LEVEL_LABEL[p.level], ABS_LABEL[p.abs], 'Machines only', ...(p.focus || []).map(f => 'Extra ' + f)].map(x => h('li', null, x)));
+    $('profileGoal').replaceChildren(h('strong', null, 'Split: '), SPLIT_NAME[p.days.length] + '. Change anything with the button below, or from the plan chip on Today.');
+    $('guideBuild').textContent = 'Change my plan';
+  } else $('guideBuild').textContent = 'Build my own plan';
+  const bw = bodyRows().at(-1)?.value;
+  if (bw) $('proteinTarget').textContent = 'roughly ' + Math.round(bw * 1.6 / 5) * 5 + ' g at your ' + fmtKg(bw) + ' kg';
 }
 
 /* ---------- Toast ---------- */
@@ -853,10 +985,68 @@ window.addEventListener('hashchange', () => route());
 $('prevWeek').addEventListener('click', () => { week = iso(addDays(week, -7)); reorder = false; renderToday(); });
 $('nextWeek').addEventListener('click', () => { week = iso(addDays(week, 7)); reorder = false; renderToday(); });
 $('jumpToday').addEventListener('click', () => { week = mondayOf(); selected = todayIndex(); reorder = false; renderToday(); });
-const setMode = b => { closeSheet($('modeSheet')); if (b === beginner) return; beginner = b; state.beginner = b; save(); reorder = false; renderToday(); toast(b ? 'Beginner mode: 2 sets, 3 lifting days' : 'Full plan: 3 sets, 6 training days'); };
+const setMode = m => {
+  closeSheet($('modeSheet'));
+  if (m === mode) return;
+  mode = m; beginner = m === 'beginner'; state.mode = m;
+  if (m !== 'custom') state.beginner = beginner;
+  save(); reorder = false; route(true);
+  toast(m === 'custom' ? 'Using my plan: ' + state.plan.days.length + ' training days' : m === 'beginner' ? 'Beginner: 2 sets, 3 lifting days' : 'Full plan: 3 sets, 6 training days');
+};
 $('modeBtn').addEventListener('click', () => { paintMode(); openSheet($('modeSheet')); });
-$('modeBeginner').addEventListener('click', () => setMode(true));
-$('modeFull').addEventListener('click', () => setMode(false));
+$('modeBeginner').addEventListener('click', () => setMode('beginner'));
+$('modeFull').addEventListener('click', () => setMode('full'));
+$('modeCustom').addEventListener('click', () => { if (validPlan(state.plan)) setMode('custom'); else { closeSheet($('modeSheet')); openBuilder(); } });
+$('editPlan').addEventListener('click', () => { closeSheet($('modeSheet')); openBuilder(); });
+$('introBuild').addEventListener('click', () => openBuilder());
+$('introSkip').addEventListener('click', () => { state.planIntroSeen = true; save(); $('planIntro').hidden = true; });
+$('guideBuild').addEventListener('click', () => openBuilder());
+
+/* ---------- Plan builder ---------- */
+$('dayOpts').replaceChildren(...SHORT.map((d, i) => h('label', { class: 'opt day-opt' }, h('input', { type: 'checkbox', name: 'days', value: String(i) }), h('span', null, d))));
+function readPlanForm() {
+  const f = $('planForm'), fd = new FormData(f);
+  return {
+    goal: fd.get('goal') || 'both', days: fd.getAll('days').map(Number).sort((a, b) => a - b), minutes: Number(fd.get('minutes')) || 60,
+    level: fd.get('level') || 'new', abs: fd.get('abs') || '3', focus: fd.getAll('focus'), cardio: fd.get('cardio') || 'some',
+    restWalk: f.elements.restWalk.checked, recovery: f.elements.recovery.checked
+  };
+}
+function fillPlanForm(p) {
+  const f = $('planForm');
+  for (const name of ['goal', 'minutes', 'level', 'abs', 'cardio']) for (const el of f.querySelectorAll('input[name="' + name + '"]')) el.checked = el.value === String(p[name]);
+  for (const el of f.querySelectorAll('input[name="days"]')) el.checked = p.days.includes(Number(el.value));
+  for (const el of f.querySelectorAll('input[name="focus"]')) el.checked = (p.focus || []).includes(el.value);
+  f.elements.restWalk.checked = !!p.restWalk; f.elements.recovery.checked = !!p.recovery;
+}
+function previewPlan() {
+  const p = readPlanForm(), n = p.days.length, f = $('planForm');
+  for (const el of f.querySelectorAll('input[name="days"]')) el.disabled = !el.checked && n >= 6;
+  $('daysHint').textContent = n === 0 ? 'Pick at least one day.' : n >= 6 ? 'Six days is the maximum. Keep at least one rest day.' : n + (n === 1 ? ' day' : ' days') + ' · ' + SPLIT_NAME[n] + (n === 3 || n === 4 ? ' · a great choice for most people' : n <= 2 ? ' · good to start, aim for 3 later' : '');
+  $('levelHint').textContent = { new: '2 sets per exercise while you learn the machines.', some: '3 sets per exercise.', exp: '3–4 sets, 4 on the big machines.' }[p.level];
+  $('absHint').textContent = p.abs === 'daily' ? 'Fine if you keep it short. Rest days get a light ab block.' : p.abs === '2' ? 'Enough to keep them strong. Belly fat comes off through food and cardio.' : '3–4 times a week is the sweet spot for abs.';
+  $('cardioHint').textContent = { little: '5 min easy cool-down.', some: '10–15 min steady cardio after lifting.', lots: '15–20 min after lifting, great for fat loss.' }[p.cardio];
+  const ok = validPlan(p);
+  f.querySelector('[type=submit]').disabled = !ok;
+  $('previewSummary').textContent = ok ? planSummary(p) : '';
+  $('planPreview').replaceChildren(...(ok ? DAYS.map((d, i) => {
+    const s = customSession(i, p), mins = s.items.reduce((a, x) => a + x[2], 0);
+    return h('li', { class: s.light ? 'light' : '' }, h('span', { class: 'pv-day' }, SHORT[i]), h('span', { class: 'pv-title' }, s.title), h('span', { class: 'pv-min' }, s.items.length ? '~' + mins + ' min' : ''));
+  }) : []));
+}
+function openBuilder() {
+  const start = validPlan(state.plan) ? state.plan : { ...PLAN_DEFAULT, level: mode === 'full' ? 'some' : 'new' };
+  fillPlanForm(start); previewPlan(); openSheet($('planSheet'));
+}
+$('planForm').addEventListener('change', previewPlan);
+$('planForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const p = readPlanForm(); if (!validPlan(p)) return;
+  state.plan = p; state.planIntroSeen = true;
+  closeSheet($('planSheet'));
+  if (mode === 'custom') { save(); route(true); toast('Plan updated'); } else setMode('custom');
+  try { navigator.storage?.persist?.(); } catch { /* optional */ }
+});
 $('toggleOrder').addEventListener('click', () => { reorder = !reorder; renderToday(); });
 $('resetOrder').addEventListener('click', () => { delete state[session().orderKey]; save(); renderToday(); toast('Default order restored'); });
 $('reset').addEventListener('click', () => {
@@ -877,4 +1067,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 route(true);
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache is optional */ }));
+}
 })();

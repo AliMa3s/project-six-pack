@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Six-Pack">
-<link rel="stylesheet" href="style.css?v=10">
-<script defer src="app.js?v=10"></script>
+<link rel="stylesheet" href="style.css?v=11">
+<script defer src="app.js?v=11"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -75,6 +75,17 @@
       <div class="hero-foot">
         <span class="hero-status" id="progressText"></span>
         <button class="chip-btn mode-chip" id="modeBtn" type="button" aria-haspopup="dialog"></button>
+      </div>
+    </div>
+
+    <div class="intro-card" id="planIntro" hidden>
+      <div>
+        <strong>Make the plan yours</strong>
+        <p>Pick your goal, training days, time and how often you want abs. You get a week of machine workouts that fits.</p>
+      </div>
+      <div class="intro-actions">
+        <button type="button" class="btn primary" id="introBuild">Build my plan</button>
+        <button type="button" class="link-btn" id="introSkip">Not now</button>
       </div>
     </div>
 
@@ -164,11 +175,12 @@
     </div>
 
     <div class="card profile">
-      <h2>Built for you</h2>
-      <ul class="tags">
+      <h2 id="profileTitle">Built for you</h2>
+      <ul class="tags" id="profileTags">
         <li>36 years</li><li>175 cm</li><li>95 kg start</li><li>Sessions under 2 hours</li><li>Machines only</li><li>No floor work</li>
       </ul>
-      <p><strong>Goal:</strong> build muscle, improve stamina and bring body fat down until the abs show.</p>
+      <p id="profileGoal"><strong>Goal:</strong> build muscle, improve stamina and bring body fat down until the abs show.</p>
+      <button type="button" class="btn block" id="guideBuild">Build my own plan</button>
     </div>
 
     <div class="card howto">
@@ -242,11 +254,13 @@
       <p>Abs show when body fat is low enough. Crunches can't burn fat off your belly specifically. The ab machines build the muscle; what you eat makes it visible.</p>
       <ul class="points">
         <li><strong>Eat a little less, consistently.</strong> About 300–500 kcal below maintenance. Aim to lose 0.5–1 kg a week. Faster usually costs muscle.</li>
-        <li><strong>Protein at every meal.</strong> Around 1.6 g per kg of body weight a day, roughly 150 g for you. It keeps your muscle while the fat comes off.</li>
+        <li><strong>Protein at every meal.</strong> Around 1.6 g per kg of body weight a day, <span id="proteinTarget">roughly 150 g at 95 kg</span>. It keeps your muscle while the fat comes off.</li>
         <li><strong>Sleep 7–9 hours.</strong> Short sleep makes you hungrier and slows recovery.</li>
         <li><strong>Judge by the weekly average.</strong> Body weight swings 1–2 kg from day to day with water and salt.</li>
         <li><strong>Think months, not weeks.</strong> Consistency beats perfection every time.</li>
       </ul>
+      <h3 class="sub">How often should you train abs?</h3>
+      <p>3–4 times a week is plenty. Abs are a small muscle that recovers quickly, so near-daily ab work is fine if you keep it to 2–3 short sets per exercise and your lower back feels good. Make them stronger like any other muscle: add a little weight on the crunch machine when 15 reps get easy. Extra ab sessions won't burn belly fat faster. Your eating does that.</p>
     </details>
 
     <details class="card acc">
@@ -273,7 +287,8 @@
 
     <div class="card">
       <h2>About your data</h2>
-      <p>Everything you log stays in this browser on this device. Nothing is uploaded and there's no account. Export a backup from <a href="#progress">Progress</a> before switching phones or browsers.</p>
+      <p>Everything you log, and your plan, stays in this browser on this device. Nothing is uploaded and there's no account. The app also keeps a copy of itself and the exercise photos on your phone, so it works with bad gym Wi-Fi.</p>
+      <p>Export a backup from <a href="#progress">Progress</a> now and then, and before switching phones or browsers. On iPhone, Safari can clear data from sites you haven't opened for a few weeks. Adding the app to your Home Screen avoids that.</p>
       <p class="muted">Exercise photos come from the public-domain <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer">Free Exercise DB</a> when available. Local diagrams are schematic, not specific Basic-Fit machine models.</p>
     </div>
   </section>
@@ -281,7 +296,7 @@
 
 <footer class="footer">
   <p><strong>Project Six-Pack</strong> · Build muscle. Improve stamina. Keep the keyboard online.</p>
-  <p class="muted">V10 · Rolling maintenance, not a production outage.</p>
+  <p class="muted">V11 · Rolling maintenance, not a production outage.</p>
 </footer>
 
 <!-- Rest timer -->
@@ -306,25 +321,121 @@
   </div>
 </dialog>
 
-<!-- Training mode sheet -->
+<!-- Plan choice sheet -->
 <dialog class="sheet" id="modeSheet" aria-labelledby="modeTitle">
   <div class="sheet-inner">
     <button class="sheet-close" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <span class="eyebrow">Training mode</span>
-    <h2 class="sheet-title" id="modeTitle">How much training?</h2>
+    <span class="eyebrow">Your plan</span>
+    <h2 class="sheet-title" id="modeTitle">Which plan?</h2>
     <div class="mode-options" role="radiogroup" aria-labelledby="modeTitle">
+      <button type="button" role="radio" class="mode-opt" id="modeCustom">
+        <span class="mode-when">Made for you</span>
+        <strong>My plan</strong>
+        <span class="mode-desc" id="customDesc">Answer a few quick questions and get a plan that fits your goal, days and time.</span>
+      </button>
       <button type="button" role="radio" class="mode-opt" id="modeBeginner">
-        <span class="mode-when">Weeks 1–2</span>
+        <span class="mode-when">Six-Pack plan · weeks 1–2</span>
         <strong>Beginner</strong>
         <span class="mode-desc">Lift on Mon, Fri and Sat with 2 sets per exercise. Abs on Mon, Wed and Fri. Easy cardio on the other days.</span>
       </button>
       <button type="button" role="radio" class="mode-opt" id="modeFull">
-        <span class="mode-when">Week 3 onward</span>
+        <span class="mode-when">Six-Pack plan · week 3 onward</span>
         <strong>Full plan</strong>
         <span class="mode-desc">Six training days, 3 sets per exercise, most muscles twice a week. Sunday stays light.</span>
       </button>
     </div>
-    <p class="muted">Move up when you sleep well and soreness fades within two days. Your logged weights are kept either way.</p>
+    <button type="button" class="btn block" id="editPlan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Build my plan</span></button>
+    <p class="muted sheet-note">Your logged weights are kept whichever plan you use.</p>
+  </div>
+</dialog>
+
+<!-- Plan builder sheet -->
+<dialog class="sheet tall" id="planSheet" aria-labelledby="planTitle">
+  <div class="sheet-inner">
+    <button class="sheet-close" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <span class="eyebrow">Plan builder</span>
+    <h2 class="sheet-title" id="planTitle">Build my plan</h2>
+    <p class="muted">Machines and cables only, no floor work. Saved on this device only.</p>
+    <form id="planForm" class="builder">
+      <fieldset>
+        <legend>What's your main goal?</legend>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="goal" value="both"><span><strong>Lose fat + build muscle</strong><small>Best for most people</small></span></label>
+          <label class="opt"><input type="radio" name="goal" value="fat"><span><strong>Lose belly fat</strong><small>More cardio, higher reps</small></span></label>
+          <label class="opt"><input type="radio" name="goal" value="muscle"><span><strong>Build muscle</strong><small>Heavier, 8–12 reps</small></span></label>
+          <label class="opt"><input type="radio" name="goal" value="fit"><span><strong>Fitter and healthier</strong><small>Stamina and strength</small></span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Which days can you train?</legend>
+        <div class="opts days" id="dayOpts"></div>
+        <p class="hint" id="daysHint"></p>
+      </fieldset>
+      <fieldset>
+        <legend>How long per session?</legend>
+        <div class="opts row4">
+          <label class="opt sm"><input type="radio" name="minutes" value="45"><span>45 min</span></label>
+          <label class="opt sm"><input type="radio" name="minutes" value="60"><span>60 min</span></label>
+          <label class="opt sm"><input type="radio" name="minutes" value="75"><span>75 min</span></label>
+          <label class="opt sm"><input type="radio" name="minutes" value="90"><span>90 min</span></label>
+        </div>
+        <p class="hint">Training time. Massage chair and shower come on top.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Your experience</legend>
+        <div class="opts row3">
+          <label class="opt sm"><input type="radio" name="level" value="new"><span>New</span></label>
+          <label class="opt sm"><input type="radio" name="level" value="some"><span>Some</span></label>
+          <label class="opt sm"><input type="radio" name="level" value="exp"><span>Experienced</span></label>
+        </div>
+        <p class="hint" id="levelHint"></p>
+      </fieldset>
+      <fieldset>
+        <legend>How often do you want abs?</legend>
+        <div class="opts wrap">
+          <label class="opt sm"><input type="radio" name="abs" value="2"><span>2× a week</span></label>
+          <label class="opt sm"><input type="radio" name="abs" value="3"><span>3× a week</span></label>
+          <label class="opt sm"><input type="radio" name="abs" value="4"><span>4× a week</span></label>
+          <label class="opt sm"><input type="radio" name="abs" value="train"><span>Every training day</span></label>
+          <label class="opt sm"><input type="radio" name="abs" value="daily"><span>Every day</span></label>
+        </div>
+        <p class="hint" id="absHint"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Extra work on anything? <small>Optional</small></legend>
+        <div class="opts wrap">
+          <label class="opt sm"><input type="checkbox" name="focus" value="abs"><span>Abs</span></label>
+          <label class="opt sm"><input type="checkbox" name="focus" value="chest"><span>Chest</span></label>
+          <label class="opt sm"><input type="checkbox" name="focus" value="back"><span>Back</span></label>
+          <label class="opt sm"><input type="checkbox" name="focus" value="shoulders"><span>Shoulders</span></label>
+          <label class="opt sm"><input type="checkbox" name="focus" value="arms"><span>Arms</span></label>
+          <label class="opt sm"><input type="checkbox" name="focus" value="legs"><span>Legs</span></label>
+          <label class="opt sm"><input type="checkbox" name="focus" value="glutes"><span>Glutes</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>How much cardio at the end?</legend>
+        <div class="opts row3">
+          <label class="opt sm"><input type="radio" name="cardio" value="little"><span>A little</span></label>
+          <label class="opt sm"><input type="radio" name="cardio" value="some"><span>Some</span></label>
+          <label class="opt sm"><input type="radio" name="cardio" value="lots"><span>Lots</span></label>
+        </div>
+        <p class="hint" id="cardioHint"></p>
+      </fieldset>
+      <fieldset class="toggles">
+        <legend class="sr-only">Extras</legend>
+        <label class="check-row"><input type="checkbox" name="restWalk"> Easy walk on rest days</label>
+        <label class="check-row"><input type="checkbox" name="recovery"> Finish with massage chair + shower</label>
+      </fieldset>
+      <section class="preview" aria-labelledby="previewTitle">
+        <h3 id="previewTitle">Your week</h3>
+        <p class="hint" id="previewSummary"></p>
+        <ol id="planPreview"></ol>
+      </section>
+      <div class="builder-actions">
+        <button type="submit" class="btn primary block">Use this plan</button>
+      </div>
+    </form>
   </div>
 </dialog>
 
