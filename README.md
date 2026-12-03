@@ -42,3 +42,6 @@ Hosted on GitHub Pages instead of Netlify. Plan builder ("My plan"): choose goal
 
 ## V13
 Full/Beginner plan tune-up, from the week of 30 Nov 2026: Wednesday swaps the cable shrug for a lateral raise (side shoulders now twice a week), Thursday's leg day gets a leg extension in place of Friday's wrist curl, and the ab blocks alternate machine crunch + captain's chair knee raise (Mon, Fri) with cable crunch + Pallof press (Wed) instead of crunch + rotary torso every time. Earlier weeks keep the old exercises (`PLAN_OLD_LIFTS`), so past logs still line up.
+
+## V14
+Opens on Today, on today's date, every time: on start (a restored #progress/#library/#guide is ignored), on a new day, and when the app comes back after 20+ minutes in the background. Anyone who was already training on the built-in plan keeps the original routine: a one-time step (`originalKept`) saves the pre-V13 week, with their recurring additions and order, as My own plan and switches to it. A My own plan saved from the built-in plan after V13 is rebuilt the same way, keeping exercises added straight to it. The updated Full/Beginner plan stays available from the plan chip.

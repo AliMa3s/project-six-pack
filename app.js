@@ -239,6 +239,10 @@ const ABS_DAYS = [0, 2, 4];
    Earlier weeks keep the old exercises so their logged ticks and weights still line up. */
 const PLAN_V13_FROM = '2026-11-30';
 const PLAN_OLD_LIFTS = { 2: ['lat', 'row', 'reverse', 'shrug'], 3: ['legpress', 'curl', 'calf'], 4: ['pullup', 'row', 'biceps', 'hammer', 'forearm'] };
+const PLAN_OLD_TEXT = {
+  2: { title: 'Back + abs', focus: 'Pulling day for a wider, stronger back, plus upper traps and abs.' },
+  4: { title: 'Back + biceps + abs', focus: 'Assisted pull-ups and rows for the back, then biceps, forearms and abs.' }
+};
 const ABS_SETS = { 0: ['crunch', 'kneeraise'], 2: ['cablecrunch', 'pallof'], 4: ['crunch', 'kneeraise'] };
 const ABS_RX = { crunch: '12–15', torso: '12 per side', kneeraise: '10–15', cablecrunch: '12–15', pallof: '10 per side' };
 
@@ -308,6 +312,7 @@ function baseSession(day, m = mode, w = mondayOf()) {
   const v13 = w >= PLAN_V13_FROM;
   const abs = (ABS_DAYS.includes(day) ? (v13 ? ABS_SETS[day] : ['crunch', 'torso']) : []).map(id => [id, sets + ' × ' + ABS_RX[id], sets === 3 ? 7 : 5]);
   const lifts = (!v13 && PLAN_OLD_LIFTS[day]) || PLAN[day].lifts;
+  const txt = (!v13 && PLAN_OLD_TEXT[day]) || PLAN[day];
   const end = [['bike', '10 min · easy cool-down', 10], ['massage', '10 min', 10], ['shower', '10 min', 10]];
   if (light || day === 6) {
     return {
@@ -318,7 +323,7 @@ function baseSession(day, m = mode, w = mondayOf()) {
     };
   }
   return {
-    light: false, title: PLAN[day].title, focus: PLAN[day].focus,
+    light: false, title: txt.title, focus: txt.focus,
     items: [['treadmill', '10 min · warm-up (or bike)', 10], ...lifts.map(id => [id, rx(id, sets), sets === 3 ? 8 : 6]), ...abs, ...end]
   };
 }
@@ -458,7 +463,56 @@ function planSummary(p) {
   return [p.days.length + ' days', p.minutes + ' min', SPLIT_NAME[p.days.length], ABS_LABEL[p.abs].toLowerCase()].join(' · ');
 }
 
-/* Plan mode: 'beginner' | 'full' (the built-in Six-Pack plan) or 'custom' (made with the plan builder) */
+/* V14: keep the routine people already had. V13 changed a few built-in exercises; anyone who was training on the
+   built-in plan (or saved My own plan from it after that change) gets the original week as My own plan, once.
+   Items use the original log keys, so earlier checkmarks and weights line up. */
+const V13_ONLY = /^(kneeraise|cablecrunch|pallof)-\d+$/;
+function originalOwnPlan(from) {
+  const cur = mondayOf();
+  const days = DAYS.map((_, d) => {
+    const s = baseSession(d, from, '2026-11-23');
+    const entries = s.items.map(([id, detail, minutes], i) => ({ id, detail, minutes, k: id + '-' + i }));
+    const extras = (state.weekdayExtras?.[d] || []).filter(x => x && E[x.id] && typeof x.uid === 'string')
+      .map(x => ({ id: x.id, detail: String(x.detail || ''), minutes: Number(x.minutes) || 0, k: x.id + '-' + x.uid }));
+    const bikeAt = entries.findIndex(e => e.id === 'bike');
+    entries.splice(bikeAt < 0 ? entries.length : bikeAt, 0, ...extras);
+    const isAbs = e => e.id === 'crunch' || e.id === 'torso';
+    let items = [...entries.slice(0, 1), ...entries.slice(1).filter(isAbs), ...entries.slice(1).filter(e => !isAbs(e))];
+    for (let back = 0; back < 6; back++) { // the most recent order the user set for this day that still fits
+      const saved = state[iso(addDays(cur, -7 * back)) + '-' + d + '-order-' + from];
+      if (!Array.isArray(saved) || !saved.length || new Set(saved).size !== saved.length || !saved.every(k => entries.some(e => e.k === k))) continue;
+      items = saved.map(k => entries.find(e => e.k === k));
+      for (const e of entries.filter(e => !items.includes(e))) { const at = items.findIndex(x => ['bike', 'massage', 'shower'].includes(x.id)); items.splice(at < 0 ? items.length : at, 0, e); }
+      break;
+    }
+    return { title: s.title, focus: s.focus, light: !!s.light, items: items.map(e => ({ id: e.id, detail: e.detail, minutes: Number(e.minutes) || 0, key: e.k })) };
+  });
+  return { v: 1, saved: iso(new Date()), from, original: true, days };
+}
+function keepOriginalRoutine() {
+  if (state.originalKept) return;
+  state.originalKept = 1;
+  const own = validOwn(state.ownPlan) ? state.ownPlan : null;
+  const usedApp = Object.keys(state).some(k => /^\d{4}-\d{2}-\d{2}-[0-6]-v2$/.test(k)) || Object.values(state.weekdayExtras || {}).some(a => Array.isArray(a) && a.length);
+  let from = null;
+  if (state.mode === 'own' && own) {
+    if (['beginner', 'full'].includes(own.from) && own.days.some(d => d.items.some(x => typeof x?.key === 'string' && V13_ONLY.test(x.key)))) from = own.from;
+  } else if (usedApp && !(state.mode === 'custom' && validPlan(state.plan))) from = state.beginner !== false ? 'beginner' : 'full';
+  if (!from) { save(); return; }
+  const fresh = originalOwnPlan(from);
+  if (state.mode === 'own' && own) own.days.forEach((day, d) => { // keep exercises added straight to My own plan
+    for (const x of day.items) {
+      if (!x || !E[x.id] || typeof x.key !== 'string' || !x.key.includes('-extra_') || fresh.days[d].items.some(y => y.key === x.key)) continue;
+      const items = fresh.days[d].items, end = items.findIndex(y => y.id === 'massage' || y.id === 'shower');
+      items.splice(end < 0 ? items.length : end, 0, { id: x.id, detail: String(x.detail || ''), minutes: Number(x.minutes) || 0, key: x.key });
+    }
+  });
+  state.ownPlan = fresh; state.mode = 'own'; state.planIntroSeen = true; state.originalNotice = 1;
+  save();
+}
+keepOriginalRoutine();
+
+/* Plan mode: 'beginner' | 'full' (the built-in Six-Pack plan), 'custom' (plan builder) or 'own' (My own plan) */
 let mode = initialMode();
 let beginner = mode === 'beginner';
 let week = mondayOf();
@@ -969,8 +1023,8 @@ $('importLog').addEventListener('change', async ev => {
     const data = JSON.parse(await file.text());
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('bad');
     if (!confirm('Replace everything logged in this browser with this backup?')) return;
-    state = data; loadExercises(); mode = initialMode(); beginner = mode === 'beginner'; save();
-    toast('Backup imported'); route(true);
+    state = data; loadExercises(); keepOriginalRoutine(); mode = initialMode(); beginner = mode === 'beginner'; save();
+    toast(state.originalNotice ? 'Backup imported. Your original routine is now My own plan' : 'Backup imported'); delete state.originalNotice; save(); route(true);
   } catch { alert('Could not read that backup file.'); }
   finally { ev.target.value = ''; }
 });
@@ -1120,16 +1174,28 @@ $('reset').addEventListener('click', () => {
   save(); finishRest(false); renderToday();
 });
 
-/* Roll over to the new day/week when the app is reopened */
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
+/* Always open on Today, on today's date: on every start, on a new day, and when the app comes back after a while */
+function goToday() {
   const m = mondayOf(), t = todayIndex();
-  if ((m !== lastMonday || t !== lastToday) && week === lastMonday && selected === lastToday) { week = m; selected = t; if (view === 'today') renderToday(); }
-  lastMonday = m; lastToday = t;
+  if (view === 'today' && week === m && selected === t) return;
+  week = m; selected = t; reorder = false;
+  if (location.hash && location.hash !== '#today') window.history.replaceState(null, '', location.pathname + location.search);
+  route(true); window.scrollTo({ top: 0 });
+}
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+  const m = mondayOf(), t = todayIndex();
+  if (m !== lastMonday || t !== lastToday || (hiddenAt && Date.now() - hiddenAt > 20 * 60000)) goToday();
+  lastMonday = m; lastToday = t; hiddenAt = 0;
   if (restTimer) { tickRest(); if (restTimer) keepAwake(true); }
 });
 
+window.addEventListener('pageshow', e => { if (e.persisted) goToday(); });
+
+if (location.hash && !['#today', '#plan'].includes(location.hash)) window.history.replaceState(null, '', location.pathname + location.search);
 route(true);
+if (state.originalNotice) { delete state.originalNotice; save(); setTimeout(() => toast('Your original routine is now My own plan'), 500); }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache is optional */ }));
