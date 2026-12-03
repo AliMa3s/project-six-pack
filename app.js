@@ -518,6 +518,42 @@ function keepOriginalRoutine() {
 }
 keepOriginalRoutine();
 
+/* V16: the user's own 2-muscles-a-day split, put in as My own plan once (for anyone who already uses the app).
+   Treadmill warm-up, abs, massage and shower every day; Wednesday is cardio + a full ab session.
+   The plan it replaces is kept as ownPlanPrev; the original routine is still the Beginner/Full plan. */
+const SPLIT_DAYS = [
+  ['Chest + triceps', 'Chest and triceps. Weeks 1–2: light weights and stop after 2 sets; from week 3 do all 3.', ['chest', 'incline', 'fly', 'pushdown', 'triceps'], ['crunch', 'kneeraise']],
+  ['Back + biceps', 'Back and biceps. Pull with your elbows, not your hands. Weeks 1–2: light, 2 sets.', ['lat', 'row', 'reverse', 'biceps', 'hammer'], ['cablecrunch', 'pallof']],
+  ['Cardio + abs', 'Calm day: steady cardio and a full ab session. Keep the walk at a pace where you can still talk.', [], ['crunch', 'kneeraise', 'pallof']],
+  ['Shoulders + legs', 'Shoulders and legs. Legs are your biggest calorie burn. Weeks 1–2: light, 2 sets.', ['shoulder', 'lateral', 'legpress', 'curl', 'extension'], ['crunch', 'torso']],
+  ['Chest + triceps', 'Second chest day: start with the incline press this time. Try to match or beat Monday.', ['incline', 'chest', 'fly', 'triceps', 'pushdown'], ['crunch', 'kneeraise']],
+  ['Back + biceps', 'Second back day: assisted pull-ups first. Try to match or beat Tuesday.', ['pullup', 'row', 'lat', 'hammer', 'biceps'], ['cablecrunch', 'pallof']],
+  ['Shoulders + legs', 'Second shoulder and leg day, with calves. Try to match or beat Thursday.', ['shoulder', 'lateral', 'reverse', 'legpress', 'calf'], ['crunch', 'torso']]
+];
+function splitOwnPlan() {
+  const liftRx = id => id === 'pullup' ? '3 × 6–10 assisted' : id === 'calf' ? '3 × 15' : '3 × 10–12';
+  const absRx = (id, n) => n + ' × ' + ({ pallof: '10 per side', torso: '12 per side', kneeraise: '10–15' }[id] || '12–15');
+  const days = SPLIT_DAYS.map(([title, focus, lifts, abs]) => {
+    const cardioDay = !lifts.length;
+    const list = cardioDay
+      ? [['treadmill', '25 min · incline walk', 25], ...abs.map(id => [id, absRx(id, 3), 5]), ['bike', '20 min · steady', 20]]
+      : [['treadmill', '10 min · warm-up', 10], ...abs.map(id => [id, absRx(id, 2), 4]), ...lifts.map(id => [id, liftRx(id), 6]), ['bike', '10–15 min · easy (or treadmill)', 10]];
+    list.push(['massage', '10 min', 10], ['shower', '10 min', 10]);
+    return { title, focus, light: cardioDay, items: list.map(([id, detail, minutes], i) => ({ id, detail, minutes, key: id + '-s' + i })) };
+  });
+  return { v: 1, saved: iso(new Date()), from: 'split', days };
+}
+(function applySplitPlan() {
+  if (state.split16) return;
+  state.split16 = 1;
+  const usedApp = Object.keys(state).some(k => /^\d{4}-\d{2}-\d{2}-[0-6]-v2$/.test(k)) || validOwn(state.ownPlan) || Object.values(state.weekdayExtras || {}).some(a => Array.isArray(a) && a.length);
+  if (!usedApp) { save(); return; }
+  if (validOwn(state.ownPlan)) state.ownPlanPrev = state.ownPlan;
+  state.ownPlan = splitOwnPlan(); state.mode = 'own'; state.planIntroSeen = true;
+  state.originalNotice = 'Your new plan is ready: 2 muscle groups a day, abs every day';
+  save();
+})();
+
 /* Plan mode: 'beginner' | 'full' (the built-in Six-Pack plan), 'custom' (plan builder) or 'own' (My own plan) */
 let mode = initialMode();
 let beginner = mode === 'beginner';
@@ -1030,7 +1066,7 @@ $('importLog').addEventListener('change', async ev => {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('bad');
     if (!confirm('Replace everything logged in this browser with this backup?')) return;
     state = data; loadExercises(); keepOriginalRoutine(); mode = initialMode(); beginner = mode === 'beginner'; save();
-    toast(state.originalNotice ? 'Backup imported. Your original routine is now My own plan' : 'Backup imported'); delete state.originalNotice; save(); route(true);
+    toast(state.originalNotice ? 'Backup imported. ' + (typeof state.originalNotice === 'string' ? state.originalNotice : 'Your original routine is now My own plan') : 'Backup imported'); delete state.originalNotice; save(); route(true);
   } catch { alert('Could not read that backup file.'); }
   finally { ev.target.value = ''; }
 });
@@ -1201,7 +1237,7 @@ window.addEventListener('pageshow', e => { if (e.persisted) goToday(); });
 
 if (location.hash && !['#today', '#plan'].includes(location.hash)) window.history.replaceState(null, '', location.pathname + location.search);
 route(true);
-if (state.originalNotice) { delete state.originalNotice; save(); setTimeout(() => toast('Your original routine is now My own plan'), 500); }
+if (state.originalNotice) { const msg = typeof state.originalNotice === 'string' ? state.originalNotice : 'Your original routine is now My own plan'; delete state.originalNotice; save(); setTimeout(() => toast(msg), 500); }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache is optional */ }));

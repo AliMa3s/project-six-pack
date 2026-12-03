@@ -48,3 +48,6 @@ Opens on Today, on today's date, every time: on start (a restored #progress/#lib
 
 ## V15
 The one-time "keep the original routine" step also covers a week made with the plan builder ("Built for me", or My own plan saved from it): it is replaced by the original routine as My own plan, in the built-in mode used before. The built plan stays available under "Built for me".
+
+## V16
+New personal week, put in once as My own plan for anyone who already uses the app (`SPLIT_DAYS`, flag `split16`): two muscle groups a day, each twice a week. Mon/Fri chest + triceps, Tue/Sat back + biceps, Thu/Sun shoulders + legs, Wednesday cardio + a full ab session. Every day has a treadmill warm-up, abs, a cardio finisher, massage and shower. The replaced My own plan is kept as `ownPlanPrev`; the original routine is still the Beginner/Full plan.
