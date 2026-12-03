@@ -45,3 +45,6 @@ Full/Beginner plan tune-up, from the week of 30 Nov 2026: Wednesday swaps the ca
 
 ## V14
 Opens on Today, on today's date, every time: on start (a restored #progress/#library/#guide is ignored), on a new day, and when the app comes back after 20+ minutes in the background. Anyone who was already training on the built-in plan keeps the original routine: a one-time step (`originalKept`) saves the pre-V13 week, with their recurring additions and order, as My own plan and switches to it. A My own plan saved from the built-in plan after V13 is rebuilt the same way, keeping exercises added straight to it. The updated Full/Beginner plan stays available from the plan chip.
+
+## V15
+The one-time "keep the original routine" step also covers a week made with the plan builder ("Built for me", or My own plan saved from it): it is replaced by the original routine as My own plan, in the built-in mode used before. The built plan stays available under "Built for me".

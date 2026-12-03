@@ -490,14 +490,20 @@ function originalOwnPlan(from) {
   return { v: 1, saved: iso(new Date()), from, original: true, days };
 }
 function keepOriginalRoutine() {
-  if (state.originalKept) return;
-  state.originalKept = 1;
+  if (state.originalKept2) return;
+  const firstRun = !state.originalKept;
+  state.originalKept = 1; state.originalKept2 = 1;
   const own = validOwn(state.ownPlan) ? state.ownPlan : null;
   const usedApp = Object.keys(state).some(k => /^\d{4}-\d{2}-\d{2}-[0-6]-v2$/.test(k)) || Object.values(state.weekdayExtras || {}).some(a => Array.isArray(a) && a.length);
+  /* V15: a week from the plan builder ("Built for me", or My own plan saved from it) also goes back to the
+     original routine, in the built-in mode used before (state.beginner). The built plan stays under "Built for me". */
+  const builtIn = state.beginner !== false ? 'beginner' : 'full';
   let from = null;
   if (state.mode === 'own' && own) {
-    if (['beginner', 'full'].includes(own.from) && own.days.some(d => d.items.some(x => typeof x?.key === 'string' && V13_ONLY.test(x.key)))) from = own.from;
-  } else if (usedApp && !(state.mode === 'custom' && validPlan(state.plan))) from = state.beginner !== false ? 'beginner' : 'full';
+    if (own.from === 'custom') from = builtIn;
+    else if (firstRun && ['beginner', 'full'].includes(own.from) && own.days.some(d => d.items.some(x => typeof x?.key === 'string' && V13_ONLY.test(x.key)))) from = own.from;
+  } else if (state.mode === 'custom' && validPlan(state.plan)) from = builtIn;
+  else if (firstRun && usedApp) from = builtIn;
   if (!from) { save(); return; }
   const fresh = originalOwnPlan(from);
   if (state.mode === 'own' && own) own.days.forEach((day, d) => { // keep exercises added straight to My own plan
