@@ -54,3 +54,6 @@ New personal week, put in once as My own plan for anyone who already uses the ap
 
 ## V17
 My own plan has two phases. Phase 1 is `ownPlan`; phase 2 (`PHASE2_DAYS`, stored as `ownPlan2`) is added once and made active: one main muscle a day plus a second one, 4 heavy sets with 2 min rest on the first lifts, abs every day (weighted Mon/Wed/Fri). Switch phases from the plan chip. `phaseLog` records from which date each phase was used, so past days keep the exercises they were logged with. Fix: weights logged under V16 keys (`chest-s3`) were missing from "Last time" and Progress; history now reads them.
+
+## V18
+Gym timer in the sticky top bar: starts when today's first exercise is finished, stops when everything is ticked (or at the last tick after 90 idle minutes). Stored as timestamps in `gym[date]`, so it survives a locked phone or a reload.

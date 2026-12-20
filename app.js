@@ -623,7 +623,10 @@ let lastMonday = mondayOf(), lastToday = todayIndex();
 
 const logKey = (w, d) => w + '-' + d + '-v2';
 const getRec = (k, w = week, d = selected) => state[logKey(w, d)]?.[k] || {};
-function setRec(k, patch, w = week, d = selected) { const lk = logKey(w, d); const log = state[lk] && typeof state[lk] === 'object' ? state[lk] : (state[lk] = {}); log[k] = { ...(log[k] || {}), ...patch }; save(); }
+function setRec(k, patch, w = week, d = selected) { const lk = logKey(w, d); const log = state[lk] && typeof state[lk] === 'object' ? state[lk] : (state[lk] = {}); log[k] = { ...(log[k] || {}), ...patch };
+  if (patch.done !== undefined && sessionDate(w, d) === iso(new Date())) gymTick(patch.done === true);
+  save();
+}
 
 function session(day = selected, w = week) {
   const s = baseSession(day, mode, w);
@@ -748,6 +751,38 @@ function renderStrip() {
     }, h('span', { class: 'd-name' }, SHORT[d]), h('span', { class: 'd-num' }, String(date.getDate())), h('span', { class: 'd-dot ' + st }));
   }));
 }
+/* ---------- Gym timer ----------
+   Starts when today's first exercise is finished and stops when everything is ticked. Stored as timestamps in
+   state.gym[date], so it keeps counting while the phone is locked or the app is closed. */
+const GYM_IDLE = 90 * 60000; // left without ticking everything: stop at the last tick
+function gymTick(done) {
+  const date = iso(new Date()), now = Date.now();
+  if (!state.gym || typeof state.gym !== 'object') state.gym = {};
+  const g = state.gym[date];
+  if (g) g.last = now; else if (done) state.gym[date] = { start: now, last: now };
+}
+function syncGym(n, t) {
+  const g = state.gym?.[iso(new Date())];
+  if (g) {
+    if (!n) { delete state.gym[iso(new Date())]; save(); }
+    else if (n === t && !g.end) { g.end = Date.now(); save(); }
+    else if (n < t && g.end) { delete g.end; save(); }
+  }
+  paintGym();
+}
+function paintGym() {
+  const g = state.gym?.[iso(new Date())], bar = $('gymBar');
+  bar.hidden = !g || !Number.isFinite(g.start);
+  if (bar.hidden) return;
+  const idle = !g.end && Date.now() - g.last > GYM_IDLE, stopped = !!g.end || idle;
+  const secs = Math.max(0, Math.floor(((g.end || (idle ? g.last : Date.now())) - g.start) / 1000));
+  const hrs = Math.floor(secs / 3600);
+  $('gymTime').textContent = (hrs ? hrs + ':' + pad(Math.floor(secs / 60) % 60) : Math.floor(secs / 60)) + ':' + pad(secs % 60);
+  $('gymLabel').textContent = stopped ? 'Gym time today' : 'In the gym';
+  bar.classList.toggle('stopped', stopped);
+}
+setInterval(() => { if (document.visibilityState === 'visible') paintGym(); }, 1000);
+
 function updateProgress(celebrate, s = session()) {
   const n = countDone(s, selected), t = s.items.length, pct = t ? Math.round(100 * n / t) : 0;
   $('ringFill').style.strokeDashoffset = String(100 - pct); $('ringFill').style.opacity = pct ? '1' : '0';
@@ -758,6 +793,7 @@ function updateProgress(celebrate, s = session()) {
   $('hero').classList.toggle('complete', t > 0 && n === t);
   for (const it of s.items) $('ex-' + it.k)?.classList.toggle('next', !reorder && it === next);
   renderStrip();
+  if (sessionDate(week, selected) === iso(new Date())) syncGym(n, t); else paintGym();
   if (celebrate && t && n === t) { toast('Workout complete. Nice work! 💪'); buzz([60, 60, 120]); finishRest(false); }
 }
 function exerciseCard(it, i, s) {
@@ -1297,7 +1333,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
   const m = mondayOf(), t = todayIndex();
   if (m !== lastMonday || t !== lastToday || (hiddenAt && Date.now() - hiddenAt > 20 * 60000)) goToday();
-  lastMonday = m; lastToday = t; hiddenAt = 0;
+  lastMonday = m; lastToday = t; hiddenAt = 0; paintGym();
   if (restTimer) { tickRest(); if (restTimer) keepAwake(true); }
 });
 

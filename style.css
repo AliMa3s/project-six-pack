@@ -50,7 +50,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 80px; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 112px; }
 body {
   margin: 0;
   background: var(--bg);
@@ -84,6 +84,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   padding-top: env(safe-area-inset-top);
 }
 .appbar-inner { max-width: 1040px; margin: 0 auto; display: flex; align-items: center; padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); }
+.gym-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 5px 12px 6px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--primary-text); }
+.gym-bar strong { font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text); }
+.gym-dot { width: 8px; height: 8px; border-radius: 50%; background: #34c77b; }
+.gym-bar.stopped .gym-dot { background: var(--line-strong); }
 .brand { display: none; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 800; letter-spacing: -.02em; font-size: 17px; }
 .brand em { color: var(--coral); font-style: normal; }
 .brand img { border-radius: 8px; }
