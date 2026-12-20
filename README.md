@@ -60,3 +60,6 @@ Gym timer in the sticky top bar: starts when today's first exercise is finished,
 
 ## V19
 Phase 2 reworked: 4 sets on most lifts, a six-exercise arm day on Saturday, more triceps on Monday, intervals and an ab circuit on Wednesday, and different machines and cardio finishers from Wednesday on. New exercises: preacher curl machine, standing cable curl, overhead rope extension, seated dip machine, cable face pull. Days before `phase2From` keep the first phase 2 week (`ownPlan2Old`); exercises the user added are carried over.
+
+## V20
+The gym timer starts at 10:00, to count the warm-up that is finished when the first exercise is ticked.

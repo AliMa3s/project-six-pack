@@ -813,11 +813,12 @@ function renderStrip() {
    Starts when today's first exercise is finished and stops when everything is ticked. Stored as timestamps in
    state.gym[date], so it keeps counting while the phone is locked or the app is closed. */
 const GYM_IDLE = 90 * 60000; // left without ticking everything: stop at the last tick
+const GYM_HEAD_START = 10 * 60000; // the warm-up is already done when the first exercise is ticked
 function gymTick(done) {
   const date = iso(new Date()), now = Date.now();
   if (!state.gym || typeof state.gym !== 'object') state.gym = {};
   const g = state.gym[date];
-  if (g) g.last = now; else if (done) state.gym[date] = { start: now, last: now };
+  if (g) g.last = now; else if (done) state.gym[date] = { start: now - GYM_HEAD_START, last: now };
 }
 function syncGym(n, t) {
   const g = state.gym?.[iso(new Date())];
