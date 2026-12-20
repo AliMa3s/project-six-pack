@@ -63,3 +63,6 @@ Phase 2 reworked: 4 sets on most lifts, a six-exercise arm day on Saturday, more
 
 ## V20
 The gym timer starts at 10:00, to count the warm-up that is finished when the first exercise is ticked.
+
+## V21
+A browser without saved data also gets My own plan phase 1 and 2, and opens on phase 2. Logs still stay per device; use Export and Import on Progress to move them.

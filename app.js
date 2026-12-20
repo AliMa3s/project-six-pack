@@ -643,8 +643,9 @@ function todayStarted() {
   return !!log && typeof log === 'object' && Object.values(log).some(r => r && (r.done || Number(r.sets) > 0));
 }
 function addPhase2() {
-  if (state.phase2Added || !validOwn(state.ownPlan)) return;
-  state.phase2Added = 1;
+  if (state.phase2Added) return;
+  state.phase2Added = 1; state.planIntroSeen = true;
+  if (!validOwn(state.ownPlan)) state.ownPlan = splitOwnPlan(); // V21: a new browser or device gets both phases too
   state.ownPlan2 = phase2Plan();
   const today = new Date(), started = todayStarted();
   usePhase(2, started ? iso(addDays(iso(today), 1)) : iso(today)); // today already started in phase 1: begin tomorrow
