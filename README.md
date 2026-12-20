@@ -51,3 +51,6 @@ The one-time "keep the original routine" step also covers a week made with the p
 
 ## V16
 New personal week, put in once as My own plan for anyone who already uses the app (`SPLIT_DAYS`, flag `split16`): two muscle groups a day, each twice a week. Mon/Fri chest + triceps, Tue/Sat back + biceps, Thu/Sun shoulders + legs, Wednesday cardio + a full ab session. Every day has a treadmill warm-up, abs, a cardio finisher, massage and shower. The replaced My own plan is kept as `ownPlanPrev`; the original routine is still the Beginner/Full plan.
+
+## V17
+My own plan has two phases. Phase 1 is `ownPlan`; phase 2 (`PHASE2_DAYS`, stored as `ownPlan2`) is added once and made active: one main muscle a day plus a second one, 4 heavy sets with 2 min rest on the first lifts, abs every day (weighted Mon/Wed/Fri). Switch phases from the plan chip. `phaseLog` records from which date each phase was used, so past days keep the exercises they were logged with. Fix: weights logged under V16 keys (`chest-s3`) were missing from "Last time" and Progress; history now reads them.
