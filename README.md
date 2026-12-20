@@ -57,3 +57,6 @@ My own plan has two phases. Phase 1 is `ownPlan`; phase 2 (`PHASE2_DAYS`, stored
 
 ## V18
 Gym timer in the sticky top bar: starts when today's first exercise is finished, stops when everything is ticked (or at the last tick after 90 idle minutes). Stored as timestamps in `gym[date]`, so it survives a locked phone or a reload.
+
+## V19
+Phase 2 reworked: 4 sets on most lifts, a six-exercise arm day on Saturday, more triceps on Monday, intervals and an ab circuit on Wednesday, and different machines and cardio finishers from Wednesday on. New exercises: preacher curl machine, standing cable curl, overhead rope extension, seated dip machine, cable face pull. Days before `phase2From` keep the first phase 2 week (`ownPlan2Old`); exercises the user added are carried over.

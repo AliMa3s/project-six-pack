@@ -165,6 +165,7 @@ const LIB = {
     cue: 'Ten-minute shower and you are done. Log anything you missed first.',
     setup: [], steps: [], avoid: [] }
 };
+const HEAVY = /^4 × [68]–/; // heavy work sets: 2 minutes of rest
 const BIG_LIFTS = new Set(['legpress', 'chest', 'incline', 'shoulder', 'lat', 'row', 'pullup']);
 LIB.incline = { name: 'Incline chest press', muscle: 'Upper chest', group: 'Chest', kind: 'lift', svg: 'incline', photo: 'Leverage_Incline_Chest_Press',
   target: 'Upper chest · shoulders · triceps',
@@ -216,6 +217,40 @@ Object.assign(LIB, {
     setup: ['Attach an ankle strap to the low pulley. Face the machine and hold the frame.'],
     steps: ['Push your leg back and slightly up, keeping your hips square.', 'Return slowly. Finish all reps, then switch legs.'],
     avoid: ['Arching your lower back to lift the leg higher.'] }
+});
+
+/* V19: more arm and shoulder exercises */
+Object.assign(LIB, {
+  preacher: { name: 'Preacher curl machine', muscle: 'Biceps', group: 'Arms', kind: 'lift', svg: 'custom', photo: 'Machine_Preacher_Curls',
+    target: 'Biceps',
+    cue: 'Upper arms flat on the pad. Curl up, squeeze, lower slowly.',
+    setup: ['Set the seat so your armpits sit at the top of the pad and your elbows line up with the pivot.'],
+    steps: ['Curl the handles up and squeeze for a second.', 'Lower over 2–3 seconds until your arms are almost straight.'],
+    avoid: ['Dropping the weight at the bottom.', 'Lifting your elbows off the pad.'] },
+  cablecurl: { name: 'Standing cable curl', muscle: 'Biceps', group: 'Arms', kind: 'lift', svg: 'custom', photo: 'Standing_Biceps_Cable_Curl',
+    target: 'Biceps · forearms',
+    cue: 'Bar on the low pulley. Elbows stay at your sides.',
+    setup: ['Attach a bar to the low pulley and stand close, palms up.'],
+    steps: ['Curl the bar up without moving your elbows.', 'Lower slowly until your arms are straight.'],
+    avoid: ['Leaning back to lift the weight.'] },
+  overhead: { name: 'Overhead rope extension', muscle: 'Triceps', group: 'Arms', kind: 'lift', svg: 'custom', photo: 'Cable_Rope_Overhead_Triceps_Extension',
+    target: 'Triceps (long head)',
+    cue: 'Face away from the cable, elbows by your head, straighten your arms.',
+    setup: ['Attach a rope to the cable, face away from the stack and hold the rope behind your head. Put one foot in front for balance.'],
+    steps: ['Straighten your arms without moving your elbows.', 'Bend slowly until you feel a stretch in your triceps.'],
+    avoid: ['Letting your elbows flare wide.', 'Arching your lower back.'] },
+  dip: { name: 'Seated dip machine', muscle: 'Triceps', group: 'Arms', kind: 'lift', svg: 'custom', photo: 'Dip_Machine',
+    target: 'Triceps · lower chest',
+    cue: 'Back on the pad, push the handles down, elbows close.',
+    setup: ['Set the seat so the handles start beside your lower chest. Keep your shoulders down.'],
+    steps: ['Push down until your arms are almost straight.', 'Come up slowly until your elbows are bent about 90 degrees.'],
+    avoid: ['Letting your shoulders roll up toward your ears.'] },
+  facepull: { name: 'Cable face pull', muscle: 'Rear shoulders / back', group: 'Shoulders', kind: 'lift', svg: 'custom', photo: 'Face_Pull',
+    target: 'Rear shoulders · upper back · posture',
+    cue: 'Rope at face height. Pull toward your face, elbows high.',
+    setup: ['Attach a rope at about face height and step back until your arms are straight.'],
+    steps: ['Pull the rope toward your face, spreading the ends apart.', 'Return slowly with straight arms.'],
+    avoid: ['Going heavy and leaning back.'] }
 });
 
 const GROUP_ORDER = ['All', 'Legs', 'Chest', 'Back', 'Shoulders', 'Arms', 'Abs', 'Cardio', 'Recovery', 'Other'];
@@ -453,7 +488,10 @@ function phaseAt(date) {
   return p;
 }
 const currentPhase = () => phaseAt('9999-12-31');
-const ownFor = (day, w) => (w ? phaseAt(sessionDate(w, day)) : currentPhase()) === 2 ? state.ownPlan2 : state.ownPlan;
+const ownFor = (day, w) => {
+  if ((w ? phaseAt(sessionDate(w, day)) : currentPhase()) !== 2) return state.ownPlan;
+  return w && validOwn(state.ownPlan2Old) && sessionDate(w, day) < state.phase2From ? state.ownPlan2Old : state.ownPlan2;
+};
 function usePhase(phase, from = iso(new Date())) {
   state.phaseLog = [...(Array.isArray(state.phaseLog) ? state.phaseLog : []).filter(x => x && x.from < from), { from, phase }];
 }
@@ -573,43 +611,63 @@ function splitOwnPlan() {
    abs every day (weighted Mon/Wed/Fri, light on the other days). */
 const PHASE2_DAYS = [
   { title: 'Chest + triceps', focus: 'Heavy chest day. Stop each set with 1–2 good reps left. All sets at the top reps? Go up one weight step next time.',
-    abs: [['crunch', '3 × 10–12 · add weight'], ['kneeraise', '3 × 10–15']], lifts: [['chest', '4 × 6–10'], ['incline', '4 × 6–10'], ['fly', '3 × 10–15'], ['pushdown', '3 × 10–15']] },
+    abs: [['crunch', '3 × 10–12 · add weight'], ['kneeraise', '3 × 10–15']], lifts: [['chest', '4 × 6–10'], ['incline', '4 × 6–10'], ['fly', '4 × 10–15'], ['pushdown', '4 × 10–15'], ['overhead', '3 × 10–15']], end: ['bike', '10 min · 30 s hard / 60 s easy', 10] },
   { title: 'Back + biceps', focus: 'Heavy back day. Pull with your elbows and stop each set with 1–2 good reps left. Abs stay light today.',
-    abs: [['pallof', '2 × 10 per side · light']], lifts: [['lat', '4 × 6–10'], ['row', '4 × 6–10'], ['reverse', '3 × 10–15'], ['biceps', '3 × 10–15'], ['hammer', '3 × 10–15']] },
-  { title: 'Cardio + abs', light: true, focus: 'No lifting: steady cardio and your hard ab session. Keep the cardio at a pace where you can still talk.',
-    abs: [['crunch', '3 × 10–12 · add weight'], ['cablecrunch', '3 × 10–12 · add weight'], ['pallof', '3 × 10 per side']], lifts: [] },
-  { title: 'Legs + side shoulders', focus: 'Heavy leg day, then side shoulders. Stop each set with 1–2 good reps left. Easy bike at the end.',
-    abs: [['kneeraise', '2 × 10–12 · light']], lifts: [['legpress', '4 × 6–10'], ['curl', '4 × 8–10'], ['extension', '3 × 10–15'], ['calf', '3 × 12–15'], ['lateral', '3 × 10–15']] },
-  { title: 'Shoulders + chest', focus: 'Heavy shoulder day, with your second chest session. Stop each set with 1–2 good reps left.',
-    abs: [['cablecrunch', '3 × 10–12 · add weight'], ['kneeraise', '3 × 10–15']], lifts: [['shoulder', '4 × 6–10'], ['incline', '4 × 6–10'], ['lateral', '3 × 10–15'], ['fly', '3 × 10–15']] },
-  { title: 'Biceps + triceps + back', focus: 'Arm day, with your second back session. Control the way down on every rep.',
-    abs: [['pallof', '2 × 10 per side · light']], lifts: [['biceps', '4 × 8–10'], ['pushdown', '4 × 8–10'], ['hammer', '3 × 10–15'], ['triceps', '3 × 10–15'], ['pullup', '3 × 6–10 assisted']] },
-  { title: 'Light legs', focus: 'Short and easy: leave 3–4 reps in every set. Tired or sore? Skip the weights and just walk.',
-    abs: [['kneeraise', '2 × 10–12 · light']], lifts: [['legpress', '2 × 12–15 · light'], ['extension', '2 × 12–15 · light'], ['curl', '2 × 12–15 · light'], ['calf', '2 × 15']] }
+    abs: [['pallof', '2 × 10 per side · light']], lifts: [['lat', '4 × 6–10'], ['row', '4 × 6–10'], ['reverse', '4 × 10–15'], ['biceps', '4 × 10–12'], ['cablecurl', '3 × 10–15']], end: ['treadmill', '10 min · incline walk', 10] },
+  { title: 'Intervals + ab circuit', light: true, focus: 'Cross trainer: 1 min fairly hard, 1 min easy, 8 rounds. Then go round the ab exercises as a circuit: one set of each, short rest, 3 rounds.',
+    start: ['cross', '16 min · 8 × 1 min hard / 1 min easy', 16],
+    abs: [['cablecrunch', '3 × 10–12 · add weight'], ['woodchop', '3 × 10–12 per side'], ['kneeraise', '3 × 10–15'], ['pallof', '3 × 10 per side']], lifts: [], end: ['bike', '15 min · easy', 15] },
+  { title: 'Heavy legs', focus: 'Your biggest muscles. Push the leg press, stop each set with 1–2 good reps left, then an easy bike ride to loosen up.',
+    abs: [['torso', '2 × 12 per side · light']], lifts: [['legpress', '4 × 6–10'], ['curl', '4 × 8–10'], ['extension', '4 × 10–15'], ['calf', '4 × 10–15']] },
+  { title: 'Shoulders + chest + back', focus: 'Upper-body power day: press, pull and finish on the stairs. Stop each set with 1–2 good reps left.',
+    abs: [['crunch', '3 × 10–12 · add weight'], ['woodchop', '3 × 10–12 per side']], lifts: [['shoulder', '4 × 6–10'], ['incline', '4 × 6–10'], ['pullup', '4 × 6–10 assisted'], ['lateral', '3 × 12–15'], ['facepull', '3 × 12–15']], end: ['stair', '10 min · steady', 10] },
+  { title: 'Arm day: biceps + triceps', focus: 'Six arm exercises, switching between biceps and triceps so one rests while the other works. Lower every rep slowly.',
+    abs: [['pallof', '2 × 10 per side · light']], lifts: [['preacher', '4 × 8–10'], ['dip', '4 × 8–10'], ['cablecurl', '4 × 10–12'], ['overhead', '4 × 10–12'], ['hammer', '3 × 12–15'], ['triceps', '3 × 12–15']], end: ['cross', '10 min · easy', 10] },
+  { title: 'Glutes + side shoulders, light', focus: 'Short day on different machines. Leave 3–4 reps in every set. Tired or sore? Skip the weights and just walk.',
+    abs: [['kneeraise', '2 × 10–12 · light']], lifts: [['abductor', '2 × 12–15'], ['adductor', '2 × 12–15'], ['kickback', '2 × 12 per side'], ['lateral', '3 × 12–15']], end: ['treadmill', '15 min · incline walk', 15] }
 ];
 function phase2Plan() {
   const sets = r => Number(r[0]);
-  const days = PHASE2_DAYS.map(({ title, focus, light, abs, lifts }) => {
-    const list = [['treadmill', light ? '25 min · incline walk' : '10 min · warm-up', light ? 25 : 10],
+  const days = PHASE2_DAYS.map(({ title, focus, light, abs, lifts, start, end }) => {
+    const list = [['treadmill', light ? '5 min · warm-up' : '10 min · warm-up', light ? 5 : 10], ...(start ? [start] : []),
       ...abs.map(([id, r]) => [id, r, sets(r) === 3 ? 5 : 4]),
-      ...lifts.map(([id, r]) => [id, r, { 4: 9, 3: 6, 2: 4 }[sets(r)]]),
-      ['bike', light ? '20 min · steady' : '10–15 min · easy (or treadmill)', light ? 20 : 10], ['massage', '10 min', 10], ['shower', '10 min', 10]];
-    return { title, focus, light: !!light, items: list.map(([id, detail, minutes], i) => ({ id, detail, minutes, key: id + '-p' + i })) };
+      ...lifts.map(([id, r]) => [id, r, HEAVY.test(r) ? 9 : { 4: 8, 3: 6, 2: 4 }[sets(r)]]),
+      end || ['bike', '10 min · easy', 10], ['massage', '10 min', 10], ['shower', '10 min', 10]];
+    return { title, focus, light: !!light, items: list.map(([id, detail, minutes], i) => ({ id, detail, minutes, key: id + '-q' + i })) };
   });
-  return { v: 1, saved: iso(new Date()), from: 'phase2', days };
+  return { v: 2, saved: iso(new Date()), from: 'phase2', days };
+}
+/* True when today already has ticked sets or exercises: a plan change then starts tomorrow */
+function todayStarted() {
+  const log = state[mondayOf() + '-' + todayIndex() + '-v2'];
+  return !!log && typeof log === 'object' && Object.values(log).some(r => r && (r.done || Number(r.sets) > 0));
 }
 function addPhase2() {
   if (state.phase2Added || !validOwn(state.ownPlan)) return;
   state.phase2Added = 1;
   state.ownPlan2 = phase2Plan();
-  const today = new Date(), log = state[mondayOf() + '-' + todayIndex() + '-v2'];
-  const started = !!log && typeof log === 'object' && Object.values(log).some(r => r && (r.done || Number(r.sets) > 0));
+  const today = new Date(), started = todayStarted();
   usePhase(2, started ? iso(addDays(iso(today), 1)) : iso(today)); // today already started in phase 1: begin tomorrow
   state.mode = 'own';
   state.originalNotice = 'Phase 2 is ready' + (started ? ' and starts tomorrow' : '');
   save();
 }
+/* V19: more arm work and more variety from Wednesday on. The first phase 2 week stays as ownPlan2Old for days before phase2From. */
+function refreshPhase2() {
+  if (!validOwn(state.ownPlan2) || state.ownPlan2.v !== 1) return;
+  const started = todayStarted(), fresh = phase2Plan();
+  state.ownPlan2.days.forEach((day, d) => { // keep exercises the user added
+    for (const x of day.items) if (x && typeof x.key === 'string' && x.key.includes('-extra_')) {
+      const items = fresh.days[d].items; items.splice(items.findIndex(y => y.id === 'massage'), 0, x);
+    }
+  });
+  state.ownPlan2Old = state.ownPlan2; state.ownPlan2 = fresh;
+  state.phase2From = started ? iso(addDays(iso(new Date()), 1)) : iso(new Date());
+  state.originalNotice = 'Phase 2 updated: more arms, more variety' + (started ? ' (from tomorrow)' : '');
+  save();
+}
 addPhase2();
+refreshPhase2();
 
 /* Plan mode: 'beginner' | 'full' (the built-in Six-Pack plan), 'custom' (plan builder) or 'own' (My own plan) */
 let mode = initialMode();
@@ -649,7 +707,7 @@ const countDone = (s, d, w = week) => s.items.filter(it => getRec(it.k, w, d).do
 /* Number of sets in a prescription like "3 × 10–12" (0 = not a set-based item) */
 function setCount(it) { const m = /^\s*(\d+)\s*×/.exec(it.detail); return m ? Math.min(10, Math.max(1, Number(m[1]))) : 0; }
 function setsDone(rec, total) { if (rec.done) return total; const n = Math.floor(Number(rec.sets)); return Number.isFinite(n) ? Math.max(0, Math.min(total, n)) : 0; }
-function restSeconds(id, detail = '') { const e = E[id]; if (!e) return 0; if (e.kind === 'lift' && /^4 ×/.test(detail)) return 120; if (e.kind === 'abs') return 45; if (e.kind !== 'lift') return 0; return BIG_LIFTS.has(id) ? 90 : 75; }
+function restSeconds(id, detail = '') { const e = E[id]; if (!e) return 0; if (e.kind === 'lift' && HEAVY.test(detail)) return 120; if (e.kind === 'abs') return 45; if (e.kind !== 'lift') return 0; return BIG_LIFTS.has(id) ? 90 : 75; }
 function restFor(id, detail) { const s = restSeconds(id, detail); return s ? 'Rest ' + s + ' s' : ''; }
 const buzz = (p = 12) => { try { navigator.vibrate?.(p); } catch { /* not supported */ } };
 
@@ -1163,7 +1221,7 @@ $('importLog').addEventListener('change', async ev => {
     const data = JSON.parse(await file.text());
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('bad');
     if (!confirm('Replace everything logged in this browser with this backup?')) return;
-    state = data; loadExercises(); keepOriginalRoutine(); addPhase2(); mode = initialMode(); beginner = mode === 'beginner'; save();
+    state = data; loadExercises(); keepOriginalRoutine(); addPhase2(); refreshPhase2(); mode = initialMode(); beginner = mode === 'beginner'; save();
     toast(state.originalNotice ? 'Backup imported. ' + (typeof state.originalNotice === 'string' ? state.originalNotice : 'Your original routine is now My own plan') : 'Backup imported'); delete state.originalNotice; save(); route(true);
   } catch { alert('Could not read that backup file.'); }
   finally { ev.target.value = ''; }
